@@ -15,6 +15,7 @@ const searchSchema = z.object({
 });
 
 router.get('/stations', authMiddleware, tripController.getAvailableStations);
+router.get('/trains/live', tripController.getLiveTrains);
 router.post('/search', authMiddleware, validate(searchSchema), tripController.searchTrips);
 
 module.exports = router;

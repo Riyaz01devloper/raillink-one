@@ -5,6 +5,7 @@ const { searchEvCab } = require('../services/adapters/evCabAdapter');
 const { searchMetro } = require('../services/adapters/metroAdapter');
 const { searchLocker } = require('../services/adapters/lockerAdapter');
 const { calculateLegFinancials } = require('../services/settlementService');
+const { getStationMeta, getLiveTrainFleet } = require('../services/transitCatalog');
 
 async function searchTrips(req, res, next) {
   try {
@@ -90,7 +91,14 @@ async function searchTrips(req, res, next) {
       data: {
         origin,
         destination,
+        originMeta: getStationMeta(origin),
+        destinationMeta: getStationMeta(destination),
         travelDate,
+        liveFeed: {
+          mode: 'simulated_realtime',
+          refreshIntervalSec: 15,
+          generatedAt: new Date().toISOString(),
+        },
         railOptions,
         addons: {
           evCabOptions,
@@ -133,6 +141,7 @@ async function getAvailableStations(req, res, next) {
     }
 
     const stations = [...stationSet].sort();
+    const stationMeta = stations.map((code) => getStationMeta(code));
     const corridors = [...corridorMap.values()].sort((a, b) =>
       `${a.origin}-${a.destination}`.localeCompare(`${b.origin}-${b.destination}`)
     );
@@ -141,6 +150,7 @@ async function getAvailableStations(req, res, next) {
       success: true,
       data: {
         stations,
+        stationMeta,
         corridors,
       },
     });
@@ -149,4 +159,23 @@ async function getAvailableStations(req, res, next) {
   }
 }
 
-module.exports = { searchTrips, getAvailableStations };
+async function getLiveTrains(req, res, next) {
+  try {
+    const query = typeof req.query.q === 'string' ? req.query.q : '';
+    const trains = getLiveTrainFleet(query, Date.now());
+    return res.status(200).json({
+      success: true,
+      data: {
+        mode: 'simulated_realtime',
+        refreshIntervalSec: 4,
+        serverTime: new Date().toISOString(),
+        count: trains.length,
+        trains,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+module.exports = { searchTrips, getAvailableStations, getLiveTrains };

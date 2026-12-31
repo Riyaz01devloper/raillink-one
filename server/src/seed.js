@@ -60,33 +60,34 @@ async function seed() {
     }),
   ]);
 
-  // Ensure active partners exist across all 4 modes for NDLS & AGC
+  // Ensure active partners exist across all 4 modes for major real-world Indian rail & metro hubs
+  const allHubs = ['NDLS', 'AGC', 'JAI', 'BPL', 'LKO', 'CNB', 'VNS', 'MMCT', 'PUNE', 'ADI', 'SBC', 'MAS', 'HYB', 'HWH'];
   const [railPartner, evPartner, metroPartner, lockerPartner] = await Promise.all([
     upsertPartner({
       name: 'Gatimaan Rapid Rail',
       type: 'rail',
-      stationCodes: ['NDLS', 'AGC'],
+      stationCodes: allHubs,
       commissionRate: 0.02,
       status: 'active',
     }),
     upsertPartner({
       name: 'VoltGo EV Mobility',
       type: 'ev_cab',
-      stationCodes: ['NDLS', 'AGC'],
+      stationCodes: allHubs,
       commissionRate: 0.05,
       status: 'active',
     }),
     upsertPartner({
       name: 'Agra-Delhi Feeder Metro',
       type: 'metro',
-      stationCodes: ['NDLS', 'AGC'],
+      stationCodes: allHubs,
       commissionRate: 0.02,
       status: 'active',
     }),
     upsertPartner({
       name: 'SafeVault Smart Lockers',
       type: 'locker',
-      stationCodes: ['NDLS', 'AGC'],
+      stationCodes: allHubs,
       commissionRate: 0.05,
       status: 'active',
     }),
@@ -210,7 +211,7 @@ async function seed() {
   console.log(`Admin    : ${admin.email} / Admin@1234`);
   console.log(`Traveler : ${traveler.email} / Traveler@1234`);
   console.log(`Partner  : ${partnerUser.email} / Partner@1234`);
-  console.log(`Partners : 4 active (rail, ev_cab, metro, locker) @ NDLS, AGC`);
+  console.log(`Partners : 4 active (rail, ev_cab, metro, locker) @ ${allHubs.length} Indian hubs`);
   if (sampleItinerary) {
     console.log(`Sample Pass ID : ${sampleItinerary._id} | Backup PIN: ${sampleItinerary.backupPin}`);
   }

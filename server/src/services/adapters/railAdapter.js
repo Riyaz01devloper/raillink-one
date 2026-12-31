@@ -1,57 +1,103 @@
 const crypto = require('crypto');
+const {
+  TRAIN_CLASSES,
+  getCorridorTrains,
+  computeRailFare,
+  computeSeatAvailability,
+  getStationMeta,
+} = require('../transitCatalog');
 
-const CORRIDOR_BASE_FARES = {
-  'NDLS-AGC': { trainName: 'Gatimaan HSR 12050', durationMinutes: 100, baseFare: 1000, distanceKm: 195 },
-  'AGC-NDLS': { trainName: 'Gatimaan HSR 12049', durationMinutes: 100, baseFare: 1000, distanceKm: 195 },
-  'NDLS-JAI': { trainName: 'Aravalli Rapid 20102', durationMinutes: 155, baseFare: 1180, distanceKm: 280 },
-  'MMCT-PUNE': { trainName: 'Deccan Express HSR', durationMinutes: 110, baseFare: 890, distanceKm: 192 },
-};
-
-function getCorridorMeta(origin, destination) {
-  const key = `${origin.toUpperCase()}-${destination.toUpperCase()}`;
-  return (
-    CORRIDOR_BASE_FARES[key] || {
-      trainName: `RailLink Express ${origin.toUpperCase()}-${destination.toUpperCase()}`,
-      durationMinutes: 120,
-      baseFare: 950,
-      distanceKm: 210,
-    }
-  );
+function getCorridorMeta(origin, destination, departureSlot = null) {
+  const trains = getCorridorTrains(origin, destination);
+  const selected =
+    (departureSlot && trains.find((t) => t.departureSlot === departureSlot)) || trains[0];
+  return {
+    trainNumber: selected.trainNumber,
+    trainName: `${selected.trainNumber} ${selected.trainName}`,
+    shortName: selected.trainName,
+    category: selected.category,
+    durationMinutes: selected.durationMinutes,
+    baseFare: selected.baseFare,
+    distanceKm: selected.distanceKm,
+    departureSlot: selected.departureSlot,
+    defaultClass: selected.defaultClass,
+    classes: selected.classes,
+    daysOfWeek: selected.daysOfWeek,
+    platform: selected.platform,
+    punctuality: selected.punctuality,
+    stops: selected.stops,
+  };
 }
 
 function searchRail({ partner, origin, destination, travelDate }) {
-  const meta = getCorridorMeta(origin, destination);
+  const upperOrigin = origin.toUpperCase();
+  const upperDest = destination.toUpperCase();
+  const originMeta = getStationMeta(upperOrigin);
+  const destMeta = getStationMeta(upperDest);
+  const trains = getCorridorTrains(upperOrigin, upperDest);
   const baseDate = new Date(travelDate);
-  const slots = ['06:30', '09:45', '15:10', '18:30'];
+  const nowMs = Date.now();
 
-  return slots.map((slot, idx) => {
-    const [h, m] = slot.split(':').map(Number);
+  return trains.map((train) => {
+    const [h, m] = train.departureSlot.split(':').map(Number);
     const scheduledTime = new Date(baseDate);
     scheduledTime.setHours(h, m, 0, 0);
-    const arrivalTime = new Date(scheduledTime.getTime() + meta.durationMinutes * 60 * 1000);
-    const fareAmount = meta.baseFare + idx * 50;
+    const arrivalTime = new Date(scheduledTime.getTime() + train.durationMinutes * 60 * 1000);
+
+    const classQuotes = train.classes.map((clsCode) => {
+      const clsMeta = TRAIN_CLASSES[clsCode] || TRAIN_CLASSES.CC;
+      const fare = computeRailFare(train, clsCode);
+      const availability = computeSeatAvailability(train.trainNumber, clsCode, travelDate, nowMs);
+      return {
+        code: clsMeta.code,
+        label: clsMeta.label,
+        fareAmount: fare,
+        ...availability,
+      };
+    });
+
+    const defaultQuote =
+      classQuotes.find((c) => c.code === train.defaultClass) || classQuotes[0];
 
     return {
-      optionId: `rail_${partner._id}_${slot.replace(':', '')}`,
+      optionId: `rail_${partner._id}_${train.trainNumber}_${train.departureSlot.replace(':', '')}`,
       partnerId: partner._id.toString(),
       partnerName: partner.name,
       type: 'rail',
-      title: `${meta.trainName} (${slot})`,
-      origin: origin.toUpperCase(),
-      destination: destination.toUpperCase(),
+      title: `${train.trainNumber} ${train.trainName}`,
+      origin: upperOrigin,
+      destination: upperDest,
       stationCodes: partner.stationCodes,
       commissionRate: partner.commissionRate,
       scheduledTime: scheduledTime.toISOString(),
       arrivalTime: arrivalTime.toISOString(),
-      durationMinutes: meta.durationMinutes,
-      distanceKm: meta.distanceKm,
-      fareAmount,
+      durationMinutes: train.durationMinutes,
+      distanceKm: train.distanceKm,
+      fareAmount: defaultQuote.fareAmount,
       metadata: {
-        trainName: meta.trainName,
-        departureSlot: slot,
-        seatClass: 'Executive Chair Car',
-        origin: origin.toUpperCase(),
-        destination: destination.toUpperCase(),
+        trainNumber: train.trainNumber,
+        trainName: `${train.trainNumber} ${train.trainName}`,
+        category: train.category,
+        departureSlot: train.departureSlot,
+        seatClass: defaultQuote.label,
+        seatClassCode: defaultQuote.code,
+        classQuotes,
+        daysOfWeek: train.daysOfWeek,
+        platform: train.platform,
+        punctuality: train.punctuality,
+        stops: train.stops,
+        origin: upperOrigin,
+        originName: originMeta.name,
+        destination: upperDest,
+        destinationName: destMeta.name,
+        availability: {
+          status: defaultQuote.status,
+          label: defaultQuote.label,
+          seatsLeft: defaultQuote.seatsLeft,
+          confirmProbability: defaultQuote.confirmProbability,
+          tone: defaultQuote.tone,
+        },
+        liveUpdatedAt: new Date(nowMs).toISOString(),
       },
     };
   });
@@ -59,11 +105,16 @@ function searchRail({ partner, origin, destination, travelDate }) {
 
 function bookRail({ partner, origin, destination, scheduledTime, fareAmount, metadata = {} }) {
   const pnr = `PNR${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-  const coach = `E${1 + crypto.randomInt(0, 4)}`;
-  const seat = `${10 + crypto.randomInt(0, 45)}${['A', 'B', 'C', 'D'][crypto.randomInt(0, 4)]}`;
+  const seatClassCode = metadata.seatClassCode || 'CC';
+  const coachPrefix = seatClassCode === 'EC' ? 'E' : seatClassCode === '1A' ? 'H' : seatClassCode === '2A' ? 'A' : seatClassCode === '3A' ? 'B' : 'C';
+  const coach = `${coachPrefix}${1 + crypto.randomInt(0, 6)}`;
+  const seat = `${10 + crypto.randomInt(0, 48)}${['A', 'B', 'C', 'D'][crypto.randomInt(0, 4)]}`;
+  const platform = metadata.platform || String(1 + crypto.randomInt(0, 12));
 
   return {
-    title: metadata.trainName ? `${metadata.trainName} · ${origin}→${destination}` : `High-Speed Rail · ${origin}→${destination}`,
+    title: metadata.trainName
+      ? `${metadata.trainName} · ${origin}→${destination}`
+      : `High-Speed Rail · ${origin}→${destination}`,
     partnerId: partner._id,
     type: 'rail',
     scheduledTime: new Date(scheduledTime),
@@ -73,7 +124,9 @@ function bookRail({ partner, origin, destination, scheduledTime, fareAmount, met
       pnr,
       coach,
       seat,
-      platform: String(1 + crypto.randomInt(0, 8)),
+      platform,
+      seatClassCode,
+      seatClass: (TRAIN_CLASSES[seatClassCode] || TRAIN_CLASSES.CC).label,
       station: origin.toUpperCase(),
       legacyCode: `${pnr}-${coach}-${seat}`,
     },

@@ -10,7 +10,9 @@ const bcrypt = require('bcryptjs');
 const app = require('../src/app');
 const { connectDB, disconnectDB } = require('../src/config/db');
 const User = require('../src/models/User');
+const crypto = require('crypto');
 const RefreshToken = require('../src/models/RefreshToken');
+const Payment = require('../src/models/Payment');
 const Partner = require('../src/models/Partner');
 const Itinerary = require('../src/models/Itinerary');
 const ItineraryLeg = require('../src/models/ItineraryLeg');
@@ -508,6 +510,195 @@ async function runQA() {
       assert(Array.isArray(okRes.json.data.logs) && okRes.json.data.logs.length >= 1, 'Expected delay audit log');
       return `${okRes.json.data.logs.length} filtered audit log(s) returned`;
     });
+
+    // QA-16: Razorpay signature verification & idempotent confirmation
+    await runCase('QA-16', 'Razorpay HMAC verify blocks tampered signature & confirms idempotently', async () => {
+      const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+      const prevKeyId = process.env.RAZORPAY_KEY_ID;
+      process.env.RAZORPAY_KEY_ID = 'rzp_test_qa_dummy';
+      process.env.RAZORPAY_KEY_SECRET = 'qa_test_razorpay_secret_key';
+
+      const pendingItin = await Itinerary.create({
+        userId: travelerAuth.user.id,
+        origin: 'NDLS',
+        destination: 'AGC',
+        travelDate: new Date(tomorrow),
+        baseTotal: 1000,
+        gstTotal: 50,
+        grandTotal: 1050,
+        backupPin: String(crypto.randomInt(100000, 1000000)),
+        status: 'pending',
+      });
+      createdItineraryIds.push(pendingItin._id);
+
+      await ItineraryLeg.create({
+        itineraryId: pendingItin._id,
+        partnerId: railPartner._id,
+        type: 'rail',
+        title: 'QA Rail Leg',
+        scheduledTime: new Date(tomorrow),
+        fareAmount: 1000,
+        gstAmount: 50,
+        status: 'confirmed',
+      });
+
+      const orderId = `order_qa_${Date.now()}`;
+      const paymentId = `pay_qa_${Date.now()}`;
+      await Payment.create({
+        userId: travelerAuth.user.id,
+        itineraryId: pendingItin._id,
+        orderId,
+        amountPaise: 105000,
+        currency: 'INR',
+        status: 'created',
+      });
+
+      // Bad signature -> 400
+      const badSigRes = await req('/payments/verify', {
+        method: 'POST',
+        headers: jsonHeaders(travelerAuth.token),
+        body: JSON.stringify({
+          itineraryId: pendingItin._id.toString(),
+          razorpay_order_id: orderId,
+          razorpay_payment_id: paymentId,
+          razorpay_signature: 'deadbeefinvalid000000',
+        }),
+      });
+      assert.strictEqual(badSigRes.status, 400, `Expected 400 bad sig, got ${badSigRes.status}`);
+
+      // Valid HMAC-SHA256 signature -> 200 confirmed + idempotent repeat
+      const goodSig = crypto
+        .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+        .update(`${orderId}|${paymentId}`)
+        .digest('hex');
+
+      const ok1 = await req('/payments/verify', {
+        method: 'POST',
+        headers: jsonHeaders(travelerAuth.token),
+        body: JSON.stringify({
+          itineraryId: pendingItin._id.toString(),
+          razorpay_order_id: orderId,
+          razorpay_payment_id: paymentId,
+          razorpay_signature: goodSig,
+        }),
+      });
+      assert.strictEqual(ok1.status, 200, `Verify failed: ${JSON.stringify(ok1.json)}`);
+      assert.strictEqual(ok1.json.data.itinerary.status, 'confirmed');
+      assert(ok1.json.data.qrToken?.signedPayload, 'QR token must be issued after payment');
+
+      const ok2 = await req('/payments/verify', {
+        method: 'POST',
+        headers: jsonHeaders(travelerAuth.token),
+        body: JSON.stringify({
+          itineraryId: pendingItin._id.toString(),
+          razorpay_order_id: orderId,
+          razorpay_payment_id: paymentId,
+          razorpay_signature: goodSig,
+        }),
+      });
+      assert.strictEqual(ok2.status, 200);
+      assert.strictEqual(ok2.json.data.alreadyConfirmed, true);
+
+      const settlementCount = await SettlementEntry.countDocuments({ itineraryId: pendingItin._id });
+      assert.strictEqual(settlementCount, 1, 'Idempotency check failed: duplicate settlements created');
+
+      if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+      else process.env.RAZORPAY_KEY_ID = prevKeyId;
+      if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+      else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+      return 'Tampered→400, valid→confirmed+QR, replay→idempotent';
+    });
+
+    // QA-17: Razorpay webhook rejects invalid signature (400)
+    await runCase('QA-17', 'POST /api/v1/payments/webhook rejects invalid signature (400)', async () => {
+      const prevWh = process.env.RAZORPAY_WEBHOOK_SECRET;
+      process.env.RAZORPAY_WEBHOOK_SECRET = 'qa_webhook_secret';
+      const r = await req('/payments/webhook', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-razorpay-signature': 'invalid_webhook_sig',
+        },
+        body: JSON.stringify({ event: 'payment.captured', payload: {} }),
+      });
+      if (prevWh === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+      else process.env.RAZORPAY_WEBHOOK_SECRET = prevWh;
+      assert.strictEqual(r.status, 400);
+      assert.strictEqual(r.json.code, 'WEBHOOK_SIGNATURE_INVALID');
+      return 'Invalid webhook signature rejected (400)';
+    });
+
+    // QA-18: Real-world multi-corridor search + ConfirmTkt/Uber tier authoritative pricing
+    await runCase('QA-18', 'Multi-corridor real-time quotes & EC/EV XL authoritative pricing', async () => {
+      const searchRes = await req('/trips/search', {
+        method: 'POST',
+        headers: jsonHeaders(travelerAuth.token),
+        body: JSON.stringify({ origin: 'MMCT', destination: 'PUNE', travelDate: tomorrow }),
+      });
+      assert.strictEqual(searchRes.status, 200, `MMCT->PUNE search failed: ${JSON.stringify(searchRes.json)}`);
+      assert.strictEqual(searchRes.json.data.liveFeed.mode, 'simulated_realtime');
+      const train = searchRes.json.data.railOptions[0];
+      assert(train.metadata.trainNumber === '12123', `Expected Deccan Queen 12123, got ${train.metadata.trainNumber}`);
+      assert(Array.isArray(train.metadata.classQuotes) && train.metadata.classQuotes.length >= 2);
+      const evCab = searchRes.json.data.addons.evCabOptions[0];
+      assert(Array.isArray(evCab.metadata.tierQuotes) && evCab.metadata.tierQuotes.length === 4);
+      const metro = searchRes.json.data.addons.metroOptions[0];
+      assert(metro.metadata.live && metro.metadata.live.nextTrainMinutes >= 1);
+
+      const ecQuote = train.metadata.classQuotes.find((q) => q.code === 'EC');
+      const xlQuote = evCab.metadata.tierQuotes.find((q) => q.tier === 'ev_xl');
+      const bookRes = await req('/itineraries', {
+        method: 'POST',
+        headers: jsonHeaders(travelerAuth.token),
+        body: JSON.stringify({
+          origin: 'MMCT',
+          destination: 'PUNE',
+          travelDate: tomorrow,
+          legs: [
+            { partnerId: railPartner._id, type: 'rail', departureSlot: train.metadata.departureSlot, seatClassCode: 'EC', fareAmount: 1 },
+            { partnerId: evPartner._id, type: 'ev_cab', direction: 'first_mile', evTier: 'ev_xl', fareAmount: 1 },
+            { partnerId: metroPartner._id, type: 'metro', metroLineCode: metro.metadata.lineCode, fareAmount: 1 },
+          ],
+        }),
+      });
+      assert.strictEqual(bookRes.status, 201, `MMCT->PUNE booking failed: ${JSON.stringify(bookRes.json)}`);
+      createdItineraryIds.push(bookRes.json.data.itinerary._id);
+      const expectedBase = ecQuote.fareAmount + xlQuote.fareAmount + metro.fareAmount;
+      assert.strictEqual(bookRes.json.data.itinerary.baseTotal, expectedBase);
+      return `12123 EC ₹${ecQuote.fareAmount} + EV XL ₹${xlQuote.fareAmount} + ${metro.metadata.lineName} ₹${metro.fareAmount}`;
+    });
+
+    // QA-19: GET /api/v1/itineraries/:id/live returns live telemetry for all legs
+    await runCase('QA-19', 'GET /api/v1/itineraries/:id/live returns real-time leg telemetry', async () => {
+      const liveRes = await req(`/itineraries/${primaryItinerary._id}/live`, {
+        headers: jsonHeaders(travelerAuth.token),
+      });
+      assert.strictEqual(liveRes.status, 200);
+      assert.strictEqual(liveRes.json.data.mode, 'simulated_realtime');
+      const railLeg = liveRes.json.data.legs.find((l) => l.type === 'rail');
+      const cabLeg = liveRes.json.data.legs.find((l) => l.type === 'ev_cab');
+      const metroLeg = liveRes.json.data.legs.find((l) => l.type === 'metro');
+      assert(railLeg && Array.isArray(railLeg.stopTimeline) && railLeg.stopTimeline.length >= 2);
+      assert(typeof railLeg.lat === 'number' && typeof railLeg.lng === 'number');
+      assert(cabLeg && cabLeg.etaMinutes >= 1 && cabLeg.driverName);
+      assert(metroLeg && metroLeg.nextTrainMinutes >= 1 && metroLeg.lineName);
+      return `rail=(${railLeg.lat.toFixed(2)},${railLeg.lng.toFixed(2)}), cab=${cabLeg.rideStage}, metro=${metroLeg.nextTrainMinutes}m`;
+    });
+
+    // QA-20: GET /api/v1/trips/trains/live returns live GPS fleet & supports train search
+    await runCase('QA-20', 'GET /api/v1/trips/trains/live returns live GPS fleet & search filter', async () => {
+      const allRes = await req('/trips/trains/live');
+      assert.strictEqual(allRes.status, 200);
+      assert(allRes.json.data.count >= 20, `Expected >=20 trains, got ${allRes.json.data.count}`);
+      const filteredRes = await req('/trips/trains/live?q=12050');
+      assert.strictEqual(filteredRes.status, 200);
+      const t = filteredRes.json.data.trains[0];
+      assert(t && t.trainNumber === '12050');
+      assert(typeof t.lat === 'number' && t.lat > 20 && t.lat < 35);
+      assert(typeof t.lng === 'number' && t.lng > 70 && t.lng < 85);
+      assert(typeof t.heading === 'number' && Array.isArray(t.stopTimeline) && t.stopTimeline.length >= 2);
+      return `${allRes.json.data.count} trains live; 12050 @ ${t.lat.toFixed(3)}°N, ${t.lng.toFixed(3)}°E (${t.speedKmph} km/h)`;
+    });
   } finally {
     // Restore suspended partner & remove temporary QA test artifacts
     if (suspendedEvPartnerId) {
@@ -521,6 +712,7 @@ async function runQA() {
     }
     if (createdItineraryIds.length > 0) {
       await Promise.all([
+        Payment.deleteMany({ itineraryId: { $in: createdItineraryIds } }),
         SettlementEntry.deleteMany({ itineraryId: { $in: createdItineraryIds } }),
         QRToken.deleteMany({ itineraryId: { $in: createdItineraryIds } }),
         ItineraryLeg.deleteMany({ itineraryId: { $in: createdItineraryIds } }),

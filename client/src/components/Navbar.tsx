@@ -12,6 +12,7 @@ import {
   Ticket,
   LayoutDashboard,
   QrCode,
+  Radio,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -21,7 +22,7 @@ export function Navbar() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
-  const links = [];
+  const links = [{ href: '/live', label: 'Live Map', icon: Radio }];
   if (user?.role === 'traveler') {
     links.push({ href: '/planner', label: 'Trip Planner', icon: Compass });
     links.push({ href: '/trips', label: 'My Trips', icon: Ticket });

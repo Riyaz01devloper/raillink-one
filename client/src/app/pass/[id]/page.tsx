@@ -7,6 +7,7 @@ import { ArrowLeft, AlertCircle } from 'lucide-react';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { QRViewer } from '@/components/QRViewer';
 import { LegCard } from '@/components/LegCard';
+import { LiveTrackingPanel } from '@/components/LiveTrackingPanel';
 import { api } from '@/lib/api';
 import { formatINR } from '@/lib/auth';
 import { useOfflinePass } from '@/hooks/useOfflinePass';
@@ -155,6 +156,7 @@ function PassContent() {
         </div>
 
         <div className="lg:col-span-7">
+          <LiveTrackingPanel itineraryId={activePass.itinerary._id} isOffline={isOffline} />
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-lg font-bold text-slate-900">Live Journey Timeline</h2>
             <p className="mt-0.5 mb-4 text-xs text-slate-500">

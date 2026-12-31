@@ -4,6 +4,8 @@ import type {
   AuditLogEntry,
   DelayRailLegItem,
   LedgerResponse,
+  LiveTrackingResponse,
+  LiveTrainFleetResponse,
   Partner,
   PassDetailResponse,
   QRToken,
@@ -148,6 +150,12 @@ export const api = {
   // Trip Search & Checkout
   getAvailableStations: () =>
     request<AvailableStationsResponse>('/trips/stations'),
+  getLiveTrains: (q?: string) => {
+    const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+    return request<LiveTrainFleetResponse>(`/trips/trains/live${qs}`, {
+      skipAuthRedirect: true,
+    });
+  },
   searchTrips: (body: { origin: string; destination: string; travelDate: string }) =>
     request<TripSearchResponse>('/trips/search', {
       method: 'POST',
@@ -161,7 +169,11 @@ export const api = {
       partnerId: string;
       type: LegType;
       departureSlot?: string;
+      seatClassCode?: 'CC' | 'EC' | '3A' | '2A' | '1A';
       direction?: 'first_mile' | 'last_mile';
+      evTier?: 'ev_auto' | 'ev_mini' | 'ev_sedan' | 'ev_xl';
+      metroLineCode?: string;
+      pickupPoint?: string;
     }>;
   }) =>
     request<{ itinerary: Itinerary; legs: any[]; qrToken: QRToken; settlements: any[] }>(
@@ -176,6 +188,8 @@ export const api = {
   getMyItineraries: () => request<{ itineraries: Itinerary[] }>('/itineraries/my'),
   getItinerary: (id: string) =>
     request<PassDetailResponse>(`/itineraries/${id}`, { skipAuthRedirect: false }),
+  getLiveTracking: (id: string) =>
+    request<LiveTrackingResponse>(`/itineraries/${id}/live`, { skipAuthRedirect: true }),
   refreshQR: (id: string) =>
     request<{ qrToken: QRToken }>(`/itineraries/${id}/qr/refresh`, {
       method: 'POST',
@@ -239,6 +253,51 @@ export const api = {
   broadcastDelay: (body: { railLegId: string; delayMinutes: number; reason?: string }) =>
     request<{ railLeg: any; shiftedLastMileCabCount: number; shiftedCabIds: string[] }>(
       '/admin/delays/broadcast',
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }
+    ),
+
+  // Razorpay Payments
+  getPaymentConfig: () =>
+    request<{ enabled: boolean; provider: string; keyId: string | null; currency: string }>(
+      '/payments/config'
+    ),
+  createPaymentOrder: (body: {
+    origin: string;
+    destination: string;
+    travelDate: string;
+    legs: Array<{
+      partnerId: string;
+      type: LegType;
+      departureSlot?: string;
+      seatClassCode?: 'CC' | 'EC' | '3A' | '2A' | '1A';
+      direction?: 'first_mile' | 'last_mile';
+      evTier?: 'ev_auto' | 'ev_mini' | 'ev_sedan' | 'ev_xl';
+      metroLineCode?: string;
+      pickupPoint?: string;
+    }>;
+  }) =>
+    request<{
+      itineraryId: string;
+      orderId: string;
+      amountPaise: number;
+      currency: string;
+      keyId: string;
+      totals: { baseTotal: number; gstTotal: number; grandTotal: number };
+    }>('/payments/create-order', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  verifyPayment: (body: {
+    itineraryId: string;
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) =>
+    request<{ itinerary: Itinerary; legs: any[]; qrToken: QRToken; payment: any }>(
+      '/payments/verify',
       {
         method: 'POST',
         body: JSON.stringify(body),

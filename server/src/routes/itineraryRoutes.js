@@ -21,7 +21,11 @@ const createItinerarySchema = z.object({
         partnerId: z.string().regex(objectIdRegex, 'Invalid partnerId'),
         type: z.enum(['rail', 'ev_cab', 'metro', 'locker']),
         departureSlot: z.string().optional(),
+        seatClassCode: z.enum(['CC', 'EC', '3A', '2A', '1A']).optional(),
         direction: z.enum(['first_mile', 'last_mile']).optional(),
+        evTier: z.enum(['ev_auto', 'ev_mini', 'ev_sedan', 'ev_xl']).optional(),
+        metroLineCode: z.string().trim().max(40).optional(),
+        pickupPoint: z.string().trim().max(80).optional(),
       })
     )
     .min(1, 'At least one rail leg is required')
@@ -63,6 +67,14 @@ router.get(
   authMiddleware,
   roleMiddleware('traveler'),
   itineraryController.getMyItineraries
+);
+
+router.get(
+  '/:id/live',
+  authMiddleware,
+  roleMiddleware('traveler', 'admin'),
+  ensureValidObjectId('id'),
+  itineraryController.getLiveTracking
 );
 
 router.get(

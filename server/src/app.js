@@ -16,6 +16,8 @@ const tripRoutes = require('./routes/tripRoutes');
 const itineraryRoutes = require('./routes/itineraryRoutes');
 const validatorRoutes = require('./routes/validatorRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
+const { handleWebhook } = require('./controllers/paymentController');
 
 const app = express();
 
@@ -48,6 +50,14 @@ app.use(
 );
 
 app.use(cookieParser());
+
+// Razorpay webhook MUST receive raw JSON bytes before express.json() parses the body
+app.post(
+  '/api/v1/payments/webhook',
+  express.raw({ type: 'application/json', limit: '100kb' }),
+  handleWebhook
+);
+
 app.use(express.json({ limit: '100kb' }));
 
 if (process.env.NODE_ENV !== 'test') {
@@ -71,6 +81,7 @@ app.use('/api/v1/trips', tripRoutes);
 app.use('/api/v1/itineraries', itineraryRoutes);
 app.use('/api/v1/validator', validatorRoutes);
 app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/payments', paymentRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

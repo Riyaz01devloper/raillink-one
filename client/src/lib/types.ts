@@ -49,6 +49,14 @@ export interface TripOption {
   metadata: Record<string, any>;
 }
 
+export interface StationMeta {
+  code: string;
+  name: string;
+  city: string;
+  state: string;
+  metroNetwork: string;
+}
+
 export interface AvailableCorridor {
   origin: string;
   destination: string;
@@ -57,19 +65,166 @@ export interface AvailableCorridor {
 
 export interface AvailableStationsResponse {
   stations: string[];
+  stationMeta?: StationMeta[];
   corridors: AvailableCorridor[];
+}
+
+export interface RailClassQuote {
+  code: 'CC' | 'EC' | '3A' | '2A' | '1A';
+  label: string;
+  fareAmount: number;
+  status: 'AVL' | 'RAC' | 'WL';
+  seatsLeft: number;
+  confirmProbability: number;
+  tone: 'available' | 'rac' | 'waitlist';
+}
+
+export interface EvTierQuote {
+  tier: 'ev_auto' | 'ev_mini' | 'ev_sedan' | 'ev_xl';
+  label: string;
+  subtitle: string;
+  capacity: number;
+  vehicleType: string;
+  fareAmount: number;
+  etaMinutes: number;
+  nearbyDrivers: number;
+  batteryPercent: number;
+  surgeMultiplier: number;
+  surgeLabel: string;
+  driverPreview: { name: string; rating: number; trips: number };
+}
+
+export interface LiveFeedMeta {
+  mode: 'simulated_realtime';
+  refreshIntervalSec: number;
+  generatedAt: string;
 }
 
 export interface TripSearchResponse {
   origin: string;
   destination: string;
+  originMeta?: StationMeta;
+  destinationMeta?: StationMeta;
   travelDate: string;
+  liveFeed?: LiveFeedMeta;
   railOptions: TripOption[];
   addons: {
     evCabOptions: TripOption[];
     metroOptions: TripOption[];
     lockerOptions: TripOption[];
   };
+}
+
+export interface TrainStopPoint {
+  code: string;
+  name: string;
+  lat: number;
+  lng: number;
+  eta: string;
+  status: 'PASSED' | 'CURRENT' | 'UPCOMING';
+  distanceKm: number;
+  platform: string;
+}
+
+export interface LiveTrainFleetItem {
+  corridor: string;
+  origin: string;
+  originName: string;
+  destination: string;
+  destinationName: string;
+  category: string;
+  departureSlot: string;
+  durationMinutes: number;
+  punctuality: number;
+  trainNumber: string;
+  trainName: string;
+  stage: string;
+  lat: number;
+  lng: number;
+  heading: number;
+  speedKmph: number;
+  progressPercent: number;
+  distanceKm: number;
+  distanceCoveredKm: number;
+  distanceRemainingKm: number;
+  currentStation: string;
+  currentStationName: string;
+  nextStation: string;
+  nextStationName: string;
+  stops: string[];
+  stopTimeline: TrainStopPoint[];
+  platform: string;
+  delayMinutes: number;
+  liveMessage: string;
+  etaArrival: string;
+}
+
+export interface LiveTrainFleetResponse {
+  mode: 'simulated_realtime';
+  refreshIntervalSec: number;
+  serverTime: string;
+  count: number;
+  trains: LiveTrainFleetItem[];
+}
+
+export interface LiveTrackingLeg {
+  legId: string;
+  type: LegType;
+  status: LegStatus;
+  // rail
+  trainNumber?: string;
+  trainName?: string;
+  stage?: string;
+  delayMinutes?: number;
+  platform?: string;
+  currentStation?: string;
+  currentStationName?: string;
+  nextStation?: string;
+  nextStationName?: string;
+  stops?: string[];
+  stopTimeline?: TrainStopPoint[];
+  lat?: number;
+  lng?: number;
+  heading?: number;
+  distanceKm?: number;
+  distanceCoveredKm?: number;
+  distanceRemainingKm?: number;
+  progressPercent?: number;
+  speedKmph?: number;
+  liveMessage?: string;
+  etaArrival?: string;
+  // ev_cab
+  direction?: 'first_mile' | 'last_mile';
+  rideStage?: string;
+  etaMinutes?: number;
+  driverName?: string;
+  driverRating?: number;
+  vehicleNumber?: string;
+  vehicleType?: string;
+  batteryPercent?: number;
+  pickupPin?: string | null;
+  pickupPoint?: string;
+  // metro
+  lineName?: string;
+  network?: string;
+  color?: string;
+  gateLane?: string;
+  nextTrainMinutes?: number;
+  nextTrainSeconds?: number;
+  headwayMinutes?: number;
+  crowdLevel?: string;
+  lineStatus?: string;
+  // locker
+  lockerUnit?: string | null;
+  availability?: string;
+}
+
+export interface LiveTrackingResponse {
+  itineraryId: string;
+  mode: 'simulated_realtime';
+  serverTime: string;
+  refreshIntervalSec: number;
+  legs: LiveTrackingLeg[];
 }
 
 export interface ItineraryLeg {

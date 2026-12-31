@@ -5,7 +5,9 @@ const Itinerary = require('../models/Itinerary');
 const ItineraryLeg = require('../models/ItineraryLeg');
 const QRToken = require('../models/QRToken');
 const SettlementEntry = require('../models/SettlementEntry');
+const Payment = require('../models/Payment');
 const AuditLog = require('../models/AuditLog');
+const { refundPayment } = require('../services/paymentService');
 const { canUseTransactions } = require('../config/db');
 const { AppError } = require('../middlewares/errorHandler');
 const { calculateLegFinancials, summarizeTotals } = require('../services/settlementService');
@@ -14,6 +16,15 @@ const { bookRail, getCorridorMeta } = require('../services/adapters/railAdapter'
 const { bookEvCab } = require('../services/adapters/evCabAdapter');
 const { bookMetro } = require('../services/adapters/metroAdapter');
 const { bookLocker } = require('../services/adapters/lockerAdapter');
+const {
+  EV_CAB_TIERS,
+  getCorridorTrains,
+  getMetroLinesForStation,
+  computeRailFare,
+  computeMetroLiveSnapshot,
+  computeEvCabLiveSnapshot,
+  computeTrainLiveLocation,
+} = require('../services/transitCatalog');
 
 async function generateUniqueBackupPin() {
   for (let i = 0; i < 15; i += 1) {
@@ -69,12 +80,18 @@ async function createItinerary(req, res, next) {
     }
 
     // Determine authoritative server base fare per leg (NEVER trust client amounts or totals)
-    const corridor = getCorridorMeta(origin, destination);
-    const slotFares = { '06:30': 0, '09:45': 50, '15:10': 100, '18:30': 150 };
+    const corridorTrains = getCorridorTrains(origin, destination);
     const railReq = legsInput.find((l) => l.type === 'rail');
-    const slot = railReq.departureSlot && slotFares[railReq.departureSlot] !== undefined
-      ? railReq.departureSlot
-      : '06:30';
+    const selectedTrain =
+      (railReq.departureSlot && corridorTrains.find((t) => t.departureSlot === railReq.departureSlot)) ||
+      corridorTrains[0];
+    const slot = selectedTrain.departureSlot;
+    const corridor = getCorridorMeta(origin, destination, slot);
+    const selectedSeatClass =
+      railReq.seatClassCode && selectedTrain.classes.includes(railReq.seatClassCode)
+        ? railReq.seatClassCode
+        : selectedTrain.defaultClass;
+    const authoritativeRailFare = computeRailFare(selectedTrain, selectedSeatClass);
     const railStart = buildAuthoritativeSlotDate(travelDate, slot);
     const railArrival = new Date(railStart.getTime() + corridor.durationMinutes * 60 * 1000);
 
@@ -118,16 +135,25 @@ async function createItinerary(req, res, next) {
             origin,
             destination,
             scheduledTime: railStart,
-            fareAmount: corridor.baseFare + (slotFares[slot] || 0),
+            fareAmount: authoritativeRailFare,
             metadata: {
+              trainNumber: selectedTrain.trainNumber,
               trainName: corridor.trainName,
+              category: selectedTrain.category,
               departureSlot: slot,
+              seatClassCode: selectedSeatClass,
+              platform: selectedTrain.platform,
+              punctuality: selectedTrain.punctuality,
+              stops: selectedTrain.stops,
               arrivalTime: railArrival.toISOString(),
             },
           });
         } else if (reqLeg.type === 'ev_cab') {
           const direction = reqLeg.direction === 'last_mile' ? 'last_mile' : 'first_mile';
           const station = direction === 'first_mile' ? origin : destination;
+          const evTierKey =
+            reqLeg.evTier && EV_CAB_TIERS[reqLeg.evTier] ? reqLeg.evTier : 'ev_sedan';
+          const evTierMeta = EV_CAB_TIERS[evTierKey];
           const scheduledTime =
             direction === 'first_mile'
               ? new Date(railStart.getTime() - 40 * 60 * 1000)
@@ -137,14 +163,34 @@ async function createItinerary(req, res, next) {
             station,
             direction,
             scheduledTime,
-            fareAmount: 240,
+            fareAmount: evTierMeta.baseFare,
+            metadata: {
+              tier: evTierMeta.tier,
+              pickupPoint: reqLeg.pickupPoint || (direction === 'first_mile' ? 'Home / Office Pickup' : `${station} Gate 1 EV Bay`),
+            },
           });
         } else if (reqLeg.type === 'metro') {
+          const stationLines = getMetroLinesForStation(destination);
+          const metroLine =
+            (reqLeg.metroLineCode && stationLines.find((m) => m.lineCode === reqLeg.metroLineCode)) ||
+            stationLines[0];
           booked = bookMetro({
             partner,
             station: destination,
             scheduledTime: new Date(railArrival.getTime() + 10 * 60 * 1000),
-            fareAmount: 60,
+            fareAmount: metroLine.fareAmount,
+            metadata: {
+              lineCode: metroLine.lineCode,
+              lineName: metroLine.lineName,
+              network: metroLine.network,
+              color: metroLine.color,
+              from: metroLine.from,
+              to: metroLine.to,
+              stops: metroLine.stops,
+              travelMinutes: metroLine.travelMinutes,
+              headwayMinutes: metroLine.headwayMinutes,
+              gateLane: metroLine.gateLane,
+            },
           });
         } else if (reqLeg.type === 'locker') {
           const station = partner.stationCodes.includes(destination) ? destination : origin;
@@ -431,6 +477,39 @@ async function cancelOptionalLeg(req, res, next) {
       { returnDocument: 'after' }
     );
 
+    // If this itinerary was paid through Razorpay, initiate a partial leg refund
+    let refundInfo = null;
+    const payment = await Payment.findOne({ itineraryId: itinerary._id });
+    if (payment && payment.paymentId && ['paid', 'partially_refunded'].includes(payment.status)) {
+      const refundAmountPaise = Math.round((leg.fareAmount + leg.gstAmount) * 100);
+      try {
+        const rzpRefund = await refundPayment({
+          paymentId: payment.paymentId,
+          amountPaise: refundAmountPaise,
+          notes: { itineraryId: itinerary._id.toString(), legId: leg._id.toString(), legType: leg.type },
+        });
+        if (rzpRefund && rzpRefund.id) {
+          payment.refunds.push({
+            legId: leg._id,
+            refundId: rzpRefund.id,
+            amountPaise: refundAmountPaise,
+            status: 'initiated',
+          });
+          const totalRefunded = payment.refunds.reduce((sum, r) => sum + r.amountPaise, 0);
+          payment.status = totalRefunded >= payment.amountPaise ? 'refunded' : 'partially_refunded';
+          await payment.save();
+          refundInfo = { refundId: rzpRefund.id, amountPaise: refundAmountPaise, status: 'initiated' };
+        }
+      } catch (refundErr) {
+        await AuditLog.create({
+          actorId: req.user._id,
+          action: 'PAYMENT_REFUND_FAILED',
+          targetId: leg._id.toString(),
+          details: { paymentId: payment.paymentId, message: refundErr.message },
+        });
+      }
+    }
+
     await AuditLog.create({
       actorId: req.user._id,
       action: 'LEG_PARTIALLY_CANCELLED',
@@ -439,6 +518,7 @@ async function cancelOptionalLeg(req, res, next) {
         itineraryId: itinerary._id.toString(),
         legType: leg.type,
         settlementStatus: settlement ? settlement.status : 'refunded',
+        ...(refundInfo ? { refundId: refundInfo.refundId } : {}),
       },
     });
 
@@ -448,6 +528,147 @@ async function cancelOptionalLeg(req, res, next) {
         itinerary,
         cancelledLeg: leg,
         settlement,
+        ...(refundInfo ? { refund: refundInfo } : {}),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getLiveTracking(req, res, next) {
+  try {
+    const itinerary = await Itinerary.findById(req.params.id).lean();
+    if (!itinerary) {
+      throw new AppError(404, "We couldn't find the requested booking or record.", 'NOT_FOUND');
+    }
+
+    const isOwner = itinerary.userId.toString() === req.user._id.toString();
+    if (!isOwner && req.user.role !== 'admin') {
+      throw new AppError(403, "You don't have permission to access this section.", 'FORBIDDEN');
+    }
+
+    const legs = await ItineraryLeg.find({ itineraryId: itinerary._id })
+      .sort({ scheduledTime: 1 })
+      .lean();
+
+    const nowMs = Date.now();
+    const legTelemetry = legs.map((leg) => {
+      const meta = leg.metadata || {};
+      if (leg.type === 'rail') {
+        const stops = Array.isArray(meta.stops) && meta.stops.length >= 2
+          ? meta.stops
+          : [itinerary.origin, itinerary.destination];
+        const scheduledMs = new Date(leg.scheduledTime).getTime();
+        const arrivalMs = meta.arrivalTime
+          ? new Date(meta.arrivalTime).getTime()
+          : scheduledMs + 100 * 60 * 1000;
+        const delayMinutes = Number(meta.delayMinutes || 0);
+        const loc = computeTrainLiveLocation({
+          trainNumber: meta.trainNumber || 'HSR',
+          trainName: meta.trainName || leg.title,
+          stops,
+          scheduledTimeMs: scheduledMs,
+          arrivalTimeMs: arrivalMs,
+          durationMinutes: Math.max(1, Math.round((arrivalMs - scheduledMs) / 60000)),
+          distanceKm: meta.distanceKm || 195,
+          delayMinutes,
+          status: leg.status,
+          platform: meta.platform || '1',
+          simulateContinuous: false,
+          nowMs,
+        });
+
+        return {
+          legId: leg._id.toString(),
+          type: 'rail',
+          status: leg.status,
+          ...loc,
+        };
+      }
+
+      if (leg.type === 'ev_cab') {
+        const live = computeEvCabLiveSnapshot(
+          meta.station || itinerary.origin,
+          meta.tier || 'ev_sedan',
+          leg.scheduledTime,
+          nowMs
+        );
+        const cycle = Math.floor(nowMs / 5000) % 12;
+        let rideStage = 'DRIVER_ASSIGNED';
+        let progressPercent = 25;
+        let etaMin = live.etaMinutes;
+
+        if (leg.status === 'cancelled') {
+          rideStage = 'CANCELLED';
+          progressPercent = 0;
+          etaMin = 0;
+        } else if (leg.status === 'validated') {
+          rideStage = 'ON_TRIP';
+          progressPercent = Math.min(92, 40 + cycle * 4);
+          etaMin = Math.max(2, 14 - cycle);
+        } else if (cycle >= 8) {
+          rideStage = 'ARRIVING';
+          progressPercent = 85;
+          etaMin = 1;
+        } else {
+          rideStage = 'EN_ROUTE_TO_PICKUP';
+          progressPercent = 20 + cycle * 8;
+          etaMin = Math.max(1, live.etaMinutes - Math.floor(cycle / 3));
+        }
+
+        return {
+          legId: leg._id.toString(),
+          type: 'ev_cab',
+          direction: meta.direction || 'first_mile',
+          status: leg.status,
+          rideStage,
+          etaMinutes: etaMin,
+          progressPercent,
+          driverName: meta.driverName || live.driverPreview.name,
+          driverRating: meta.driverRating || live.driverPreview.rating,
+          vehicleNumber: meta.vehicleNumber || 'DL-01-EV-4821',
+          vehicleType: meta.vehicleType || 'EV Sedan',
+          batteryPercent: meta.batteryPercent || live.batteryPercent,
+          pickupPin: meta.pickupPin || null,
+          pickupPoint: meta.pickupPoint || `${meta.station || itinerary.origin} Pickup Bay`,
+        };
+      }
+
+      if (leg.type === 'metro') {
+        const lines = getMetroLinesForStation(meta.station || itinerary.destination);
+        const line = lines.find((l) => l.lineCode === meta.lineCode) || lines[0];
+        const snap = computeMetroLiveSnapshot(line, nowMs);
+        return {
+          legId: leg._id.toString(),
+          type: 'metro',
+          status: leg.status,
+          lineName: line.lineName,
+          network: line.network,
+          color: line.color,
+          gateLane: meta.gateLane || line.gateLane,
+          stops: line.stops,
+          ...snap,
+        };
+      }
+
+      return {
+        legId: leg._id.toString(),
+        type: 'locker',
+        status: leg.status,
+        lockerUnit: meta.lockerUnit || null,
+        availability: leg.status === 'cancelled' ? 'RELEASED' : leg.status === 'validated' ? 'UNLOCKED' : 'RESERVED',
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        itineraryId: itinerary._id.toString(),
+        mode: 'simulated_realtime',
+        serverTime: new Date(nowMs).toISOString(),
+        refreshIntervalSec: 5,
+        legs: legTelemetry,
       },
     });
   } catch (err) {
@@ -459,6 +680,7 @@ module.exports = {
   createItinerary,
   getMyItineraries,
   getItineraryById,
+  getLiveTracking,
   refreshQR,
   cancelOptionalLeg,
 };
