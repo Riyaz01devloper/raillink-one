@@ -636,7 +636,7 @@ async function runQA() {
         body: JSON.stringify({ origin: 'MMCT', destination: 'PUNE', travelDate: tomorrow }),
       });
       assert.strictEqual(searchRes.status, 200, `MMCT->PUNE search failed: ${JSON.stringify(searchRes.json)}`);
-      assert.strictEqual(searchRes.json.data.liveFeed.mode, 'simulated_realtime');
+      assert(['live_api', 'simulated_realtime'].includes(searchRes.json.data.liveFeed.mode));
       const train = searchRes.json.data.railOptions[0];
       assert(train.metadata.trainNumber === '12123', `Expected Deccan Queen 12123, got ${train.metadata.trainNumber}`);
       assert(Array.isArray(train.metadata.classQuotes) && train.metadata.classQuotes.length >= 2);
@@ -674,7 +674,7 @@ async function runQA() {
         headers: jsonHeaders(travelerAuth.token),
       });
       assert.strictEqual(liveRes.status, 200);
-      assert.strictEqual(liveRes.json.data.mode, 'simulated_realtime');
+      assert(['live_api', 'simulated_realtime'].includes(liveRes.json.data.mode));
       const railLeg = liveRes.json.data.legs.find((l) => l.type === 'rail');
       const cabLeg = liveRes.json.data.legs.find((l) => l.type === 'ev_cab');
       const metroLeg = liveRes.json.data.legs.find((l) => l.type === 'metro');
@@ -698,6 +698,33 @@ async function runQA() {
       assert(typeof t.lng === 'number' && t.lng > 70 && t.lng < 85);
       assert(typeof t.heading === 'number' && Array.isArray(t.stopTimeline) && t.stopTimeline.length >= 2);
       return `${allRes.json.data.count} trains live; 12050 @ ${t.lat.toFixed(3)}°N, ${t.lng.toFixed(3)}°E (${t.speedKmph} km/h)`;
+    });
+
+    // QA-21: CNB->MMCT real schedule/distance + IST timezone accuracy + Haversine fallback
+    await runCase('QA-21', 'CNB->MMCT real distance/IST slot & Haversine fallback', async () => {
+      const cnbRes = await req('/trips/search', {
+        method: 'POST',
+        headers: jsonHeaders(travelerAuth.token),
+        body: JSON.stringify({ origin: 'CNB', destination: 'MMCT', travelDate: tomorrow }),
+      });
+      assert.strictEqual(cnbRes.status, 200);
+      const pushpak = cnbRes.json.data.railOptions[0];
+      assert.strictEqual(pushpak.metadata.trainNumber, '12533');
+      assert(pushpak.distanceKm > 1200, `Expected >1200 km, got ${pushpak.distanceKm}`);
+      // Verify 23:10 IST = 17:40 UTC (zero UTC shift bug!)
+      const depUtc = new Date(pushpak.scheduledTime);
+      assert.strictEqual(depUtc.getUTCHours(), 17);
+      assert.strictEqual(depUtc.getUTCMinutes(), 40);
+
+      const haversineRes = await req('/trips/search', {
+        method: 'POST',
+        headers: jsonHeaders(travelerAuth.token),
+        body: JSON.stringify({ origin: 'LKO', destination: 'SBC', travelDate: tomorrow }),
+      });
+      assert.strictEqual(haversineRes.status, 200);
+      const longHaul = haversineRes.json.data.railOptions[0];
+      assert(longHaul.distanceKm > 1500, `Expected Haversine >1500 km for LKO->SBC, got ${longHaul.distanceKm}`);
+      return `CNB→MMCT 12533 ${pushpak.distanceKm} km @ 23:10 IST; LKO→SBC ${longHaul.distanceKm} km`;
     });
   } finally {
     // Restore suspended partner & remove temporary QA test artifacts

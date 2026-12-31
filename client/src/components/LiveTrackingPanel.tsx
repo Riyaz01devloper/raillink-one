@@ -89,8 +89,17 @@ export function LiveTrackingPanel({ itineraryId, isOffline }: LiveTrackingPanelP
           </span>
           <h3 className="text-sm font-bold text-slate-900">Live Journey Tracker</h3>
         </div>
-        <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200">
-          Simulated live GPS · updates every 5s
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ring-1 ${
+            live.mode === 'live_api'
+              ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+              : 'bg-amber-50 text-amber-800 ring-amber-200'
+          }`}
+        >
+          {live.mode === 'live_api'
+            ? `LIVE · ${live.providerLabel || 'Rail API'}`
+            : live.providerLabel || 'Simulated live GPS'}{' '}
+          · updates every 5s
         </span>
       </div>
 

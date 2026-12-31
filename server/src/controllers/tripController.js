@@ -6,6 +6,11 @@ const { searchMetro } = require('../services/adapters/metroAdapter');
 const { searchLocker } = require('../services/adapters/lockerAdapter');
 const { calculateLegFinancials } = require('../services/settlementService');
 const { getStationMeta, getLiveTrainFleet } = require('../services/transitCatalog');
+const {
+  getRailApiConfig,
+  fetchLiveTrainsBetweenStations,
+  fetchLiveTrainStatus,
+} = require('../services/indianRailApiService');
 
 async function searchTrips(req, res, next) {
   try {
@@ -35,8 +40,23 @@ async function searchTrips(req, res, next) {
       );
     }
 
+    // Query live third-party Indian Railways API if configured; falls back gracefully
+    const liveTrainResp = await fetchLiveTrainsBetweenStations({
+      origin,
+      destination,
+      travelDate,
+    });
+
     const railOptions = railPartners
-      .flatMap((partner) => searchRail({ partner, origin, destination, travelDate }))
+      .flatMap((partner) =>
+        searchRail({
+          partner,
+          origin,
+          destination,
+          travelDate,
+          trainsOverride: liveTrainResp.trains,
+        })
+      )
       .map((opt) => ({
         ...opt,
         ...calculateLegFinancials('rail', opt.fareAmount, opt.commissionRate),
@@ -95,7 +115,9 @@ async function searchTrips(req, res, next) {
         destinationMeta: getStationMeta(destination),
         travelDate,
         liveFeed: {
-          mode: 'simulated_realtime',
+          mode: liveTrainResp.source === 'live_api' ? 'live_api' : 'simulated_realtime',
+          source: liveTrainResp.source,
+          providerLabel: liveTrainResp.providerLabel,
           refreshIntervalSec: 15,
           generatedAt: new Date().toISOString(),
         },
@@ -163,10 +185,45 @@ async function getLiveTrains(req, res, next) {
   try {
     const query = typeof req.query.q === 'string' ? req.query.q : '';
     const trains = getLiveTrainFleet(query, Date.now());
+    const cfg = getRailApiConfig();
+    let mode = 'simulated_realtime';
+    let providerLabel = cfg.label;
+
+    // If user searched a specific 4-5 digit train number and live API is configured, enrich it
+    if (cfg.configured && /^\d{4,5}$/.test(query.trim())) {
+      const livePatch = await fetchLiveTrainStatus(query.trim());
+      if (livePatch) {
+        mode = 'live_api';
+        providerLabel = livePatch.providerLabel;
+        trains.forEach((t) => {
+          if (t.trainNumber === query.trim()) {
+            if (typeof livePatch.lat === 'number') t.lat = livePatch.lat;
+            if (typeof livePatch.lng === 'number') t.lng = livePatch.lng;
+            if (typeof livePatch.heading === 'number') t.heading = livePatch.heading;
+            if (typeof livePatch.speedKmph === 'number') t.speedKmph = livePatch.speedKmph;
+            if (typeof livePatch.distanceCoveredKm === 'number') t.distanceCoveredKm = livePatch.distanceCoveredKm;
+            if (typeof livePatch.distanceKm === 'number') t.distanceKm = livePatch.distanceKm;
+            if (typeof livePatch.progressPercent === 'number') t.progressPercent = livePatch.progressPercent;
+            if (livePatch.currentStation) t.currentStation = livePatch.currentStation;
+            if (livePatch.currentStationName) t.currentStationName = livePatch.currentStationName;
+            if (livePatch.nextStation) t.nextStation = livePatch.nextStation;
+            if (livePatch.nextStationName) t.nextStationName = livePatch.nextStationName;
+            if (livePatch.platform) t.platform = livePatch.platform;
+            if (Array.isArray(livePatch.stopTimeline) && livePatch.stopTimeline.length >= 2) {
+              t.stopTimeline = livePatch.stopTimeline;
+            }
+            if (livePatch.liveMessage) t.liveMessage = livePatch.liveMessage;
+            t.delayMinutes = livePatch.delayMinutes;
+          }
+        });
+      }
+    }
+
     return res.status(200).json({
       success: true,
       data: {
-        mode: 'simulated_realtime',
+        mode,
+        providerLabel,
         refreshIntervalSec: 4,
         serverTime: new Date().toISOString(),
         count: trains.length,

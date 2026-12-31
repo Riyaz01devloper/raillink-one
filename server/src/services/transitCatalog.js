@@ -113,6 +113,15 @@ const TRAIN_CORRIDORS = {
     { trainNumber: '12301', trainName: 'Howrah Rajdhani Express', category: 'Rajdhani', departureSlot: '16:50', durationMinutes: 590, distanceKm: 678, baseFare: 1620, defaultClass: '3A', classes: ['3A', '2A', '1A'], daysOfWeek: 'Daily (ex Sun)', platform: '9', punctuality: 95, stops: ['HWH', 'ASN', 'DHN', 'GAYA', 'VNS'] },
     { trainNumber: '12369', trainName: 'Kumbh Superfast Express', category: 'Superfast', departureSlot: '13:00', durationMinutes: 690, distanceKm: 678, baseFare: 1090, defaultClass: '3A', classes: ['3A', '2A'], daysOfWeek: 'Daily', platform: '11', punctuality: 88, stops: ['HWH', 'BWN', 'MDP', 'PNBE', 'VNS'] },
   ],
+  'CNB-MMCT': [
+    { trainNumber: '12533', trainName: 'Pushpak Express', category: 'Superfast', departureSlot: '23:10', durationMinutes: 1345, distanceKm: 1353, baseFare: 1680, defaultClass: '3A', classes: ['3A', '2A', '1A'], daysOfWeek: 'Daily', platform: '4', punctuality: 90, stops: ['CNB', 'VGLJ', 'BPL', 'BRC', 'MMCT'] },
+    { trainNumber: '22537', trainName: 'Kushinagar SF Express', category: 'Superfast', departureSlot: '01:25', durationMinutes: 1360, distanceKm: 1353, baseFare: 1620, defaultClass: '3A', classes: ['3A', '2A'], daysOfWeek: 'Daily', platform: '2', punctuality: 88, stops: ['CNB', 'VGLJ', 'BPL', 'KYN', 'THN', 'MMCT'] },
+    { trainNumber: '12104', trainName: 'LTT Superfast Express', category: 'Superfast', departureSlot: '17:50', durationMinutes: 1410, distanceKm: 1353, baseFare: 1590, defaultClass: '3A', classes: ['3A', '2A'], daysOfWeek: 'Wed / Sat', platform: '6', punctuality: 89, stops: ['CNB', 'VGLJ', 'BPL', 'KYN', 'DR', 'MMCT'] },
+  ],
+  'MMCT-CNB': [
+    { trainNumber: '12534', trainName: 'Pushpak Express', category: 'Superfast', departureSlot: '08:25', durationMinutes: 1320, distanceKm: 1353, baseFare: 1680, defaultClass: '3A', classes: ['3A', '2A', '1A'], daysOfWeek: 'Daily', platform: '5', punctuality: 91, stops: ['MMCT', 'KYN', 'BPL', 'VGLJ', 'CNB'] },
+    { trainNumber: '22538', trainName: 'Kushinagar SF Express', category: 'Superfast', departureSlot: '00:35', durationMinutes: 1380, distanceKm: 1353, baseFare: 1620, defaultClass: '3A', classes: ['3A', '2A'], daysOfWeek: 'Daily', platform: '3', punctuality: 88, stops: ['MMCT', 'THN', 'KYN', 'BPL', 'VGLJ', 'CNB'] },
+  ],
 };
 
 // Real-world city metro lines connected to each railway station
@@ -221,14 +230,58 @@ function getStationMeta(code) {
   );
 }
 
+function buildIstDate(travelDate, slot = '06:30') {
+  const isoDay =
+    typeof travelDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(travelDate.trim())
+      ? travelDate.trim().slice(0, 10)
+      : new Date(travelDate).toISOString().slice(0, 10);
+  const [hRaw, mRaw] = String(slot || '06:30').split(':').map(Number);
+  const hh = String(Number.isFinite(hRaw) ? hRaw : 6).padStart(2, '0');
+  const mm = String(Number.isFinite(mRaw) ? mRaw : 30).padStart(2, '0');
+  return new Date(`${isoDay}T${hh}:${mm}:00+05:30`);
+}
+
+function haversineRailKm(origin, destination) {
+  const a = getStationCoords(origin);
+  const b = getStationCoords(destination);
+  const R = 6371;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  const straightKm = 2 * R * Math.asin(Math.sqrt(s));
+  // Indian rail track distance averages ~1.22x straight-line distance
+  return Math.max(80, Math.round(straightKm * 1.22));
+}
+
 function getCorridorTrains(origin, destination) {
-  const key = `${String(origin).toUpperCase()}-${String(destination).toUpperCase()}`;
+  const upperOrigin = String(origin).toUpperCase();
+  const upperDest = String(destination).toUpperCase();
+  const key = `${upperOrigin}-${upperDest}`;
   if (TRAIN_CORRIDORS[key]) return TRAIN_CORRIDORS[key];
+
+  // Realistic fallback computed from actual GPS coordinates (Haversine)
+  const distanceKm = haversineRailKm(upperOrigin, upperDest);
+  const isLongHaul = distanceKm > 450;
+  const sfDuration = Math.max(90, Math.round((distanceKm / 68) * 60));
+  const fastDuration = Math.max(75, Math.round((distanceKm / 78) * 60));
+  const sfFare = Math.max(450, Math.round((distanceKm * 1.35) / 10) * 10);
+  const fastFare = Math.max(600, Math.round((distanceKm * 1.75) / 10) * 10);
+
+  if (isLongHaul) {
+    return [
+      { trainNumber: '12005', trainName: `${upperOrigin}-${upperDest} Superfast`, category: 'Superfast', departureSlot: '06:30', durationMinutes: sfDuration, distanceKm, baseFare: sfFare, defaultClass: '3A', classes: ['3A', '2A', '1A'], daysOfWeek: 'Daily', platform: '2', punctuality: 90, stops: [upperOrigin, upperDest] },
+      { trainNumber: '22001', trainName: `${upperOrigin}-${upperDest} Duronto`, category: 'Duronto', departureSlot: '15:10', durationMinutes: fastDuration, distanceKm, baseFare: fastFare, defaultClass: '3A', classes: ['3A', '2A', '1A'], daysOfWeek: 'Daily', platform: '4', punctuality: 93, stops: [upperOrigin, upperDest] },
+      { trainNumber: '12015', trainName: `${upperOrigin}-${upperDest} Night SF`, category: 'Express', departureSlot: '21:15', durationMinutes: Math.round(sfDuration * 1.08), distanceKm, baseFare: Math.max(420, Math.round((sfFare * 0.92) / 10) * 10), defaultClass: '3A', classes: ['3A', '2A'], daysOfWeek: 'Daily', platform: '1', punctuality: 88, stops: [upperOrigin, upperDest] },
+    ];
+  }
+
   return [
-    { trainNumber: '22001', trainName: `RailLink Vande Express`, category: 'Vande Bharat', departureSlot: '06:30', durationMinutes: 120, distanceKm: 210, baseFare: 950, defaultClass: 'CC', classes: ['CC', 'EC'], daysOfWeek: 'Daily', platform: '2', punctuality: 95, stops: [origin.toUpperCase(), destination.toUpperCase()] },
-    { trainNumber: '12005', trainName: `RailLink Shatabdi`, category: 'Shatabdi', departureSlot: '09:45', durationMinutes: 135, distanceKm: 210, baseFare: 1000, defaultClass: 'CC', classes: ['CC', 'EC'], daysOfWeek: 'Daily', platform: '4', punctuality: 93, stops: [origin.toUpperCase(), destination.toUpperCase()] },
-    { trainNumber: '12009', trainName: `RailLink Superfast`, category: 'Superfast', departureSlot: '15:10', durationMinutes: 150, distanceKm: 210, baseFare: 880, defaultClass: 'CC', classes: ['CC', '3A', '2A'], daysOfWeek: 'Daily', platform: '6', punctuality: 90, stops: [origin.toUpperCase(), destination.toUpperCase()] },
-    { trainNumber: '12015', trainName: `RailLink Night Express`, category: 'Express', departureSlot: '18:30', durationMinutes: 160, distanceKm: 210, baseFare: 820, defaultClass: '3A', classes: ['3A', '2A', '1A'], daysOfWeek: 'Daily', platform: '1', punctuality: 89, stops: [origin.toUpperCase(), destination.toUpperCase()] },
+    { trainNumber: '22001', trainName: `${upperOrigin}-${upperDest} Vande Express`, category: 'Vande Bharat', departureSlot: '06:30', durationMinutes: fastDuration, distanceKm, baseFare: fastFare, defaultClass: 'CC', classes: ['CC', 'EC'], daysOfWeek: 'Daily', platform: '2', punctuality: 95, stops: [upperOrigin, upperDest] },
+    { trainNumber: '12005', trainName: `${upperOrigin}-${upperDest} Shatabdi`, category: 'Shatabdi', departureSlot: '09:45', durationMinutes: Math.round(fastDuration * 1.08), distanceKm, baseFare: sfFare, defaultClass: 'CC', classes: ['CC', 'EC'], daysOfWeek: 'Daily', platform: '4', punctuality: 93, stops: [upperOrigin, upperDest] },
+    { trainNumber: '12009', trainName: `${upperOrigin}-${upperDest} Intercity SF`, category: 'Superfast', departureSlot: '15:10', durationMinutes: sfDuration, distanceKm, baseFare: Math.max(380, Math.round((sfFare * 0.85) / 10) * 10), defaultClass: 'CC', classes: ['CC', '3A', '2A'], daysOfWeek: 'Daily', platform: '6', punctuality: 90, stops: [upperOrigin, upperDest] },
   ];
 }
 
@@ -578,6 +631,8 @@ module.exports = {
   getSurgeMultiplier,
   getStationMeta,
   getStationCoords,
+  buildIstDate,
+  haversineRailKm,
   getCorridorTrains,
   getMetroLinesForStation,
   computeRailFare,

@@ -19,6 +19,8 @@ export default function LiveTrainRadarPage() {
   const [viewMode, setViewMode] = useState<'india' | 'corridor'>('india');
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string>('');
+  const [feedMode, setFeedMode] = useState<'live_api' | 'simulated_realtime'>('simulated_realtime');
+  const [providerLabel, setProviderLabel] = useState<string>('Simulated Rail Feed');
 
   const trainKey = (t: LiveTrainFleetItem) => `${t.trainNumber}-${t.corridor}`;
 
@@ -27,6 +29,8 @@ export default function LiveTrainRadarPage() {
     try {
       const data = await api.getLiveTrains(q);
       setTrains(data.trains);
+      setFeedMode(data.mode || 'simulated_realtime');
+      setProviderLabel(data.providerLabel || 'Simulated Rail Feed');
       setLastUpdated(new Date().toLocaleTimeString('en-IN', { hour12: false }));
       setSelectedKey((prev) => {
         if (prev && data.trains.some((t) => `${t.trainNumber}-${t.corridor}` === prev)) {
@@ -68,9 +72,15 @@ export default function LiveTrainRadarPage() {
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+          <div
+            className={`mb-1 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${
+              feedMode === 'live_api'
+                ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                : 'bg-amber-50 text-amber-800 ring-amber-200'
+            }`}
+          >
             <Radio className="h-3.5 w-3.5 animate-pulse" />
-            Live Train Location Radar
+            {feedMode === 'live_api' ? `LIVE · ${providerLabel}` : providerLabel}
           </div>
           <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
             Where Is My Train

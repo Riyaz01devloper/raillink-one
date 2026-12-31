@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const {
   TRAIN_CLASSES,
+  buildIstDate,
   getCorridorTrains,
   computeRailFare,
   computeSeatAvailability,
@@ -29,19 +30,18 @@ function getCorridorMeta(origin, destination, departureSlot = null) {
   };
 }
 
-function searchRail({ partner, origin, destination, travelDate }) {
+function searchRail({ partner, origin, destination, travelDate, trainsOverride = null }) {
   const upperOrigin = origin.toUpperCase();
   const upperDest = destination.toUpperCase();
   const originMeta = getStationMeta(upperOrigin);
   const destMeta = getStationMeta(upperDest);
-  const trains = getCorridorTrains(upperOrigin, upperDest);
-  const baseDate = new Date(travelDate);
+  const trains = Array.isArray(trainsOverride) && trainsOverride.length > 0
+    ? trainsOverride
+    : getCorridorTrains(upperOrigin, upperDest);
   const nowMs = Date.now();
 
   return trains.map((train) => {
-    const [h, m] = train.departureSlot.split(':').map(Number);
-    const scheduledTime = new Date(baseDate);
-    scheduledTime.setHours(h, m, 0, 0);
+    const scheduledTime = buildIstDate(travelDate, train.departureSlot);
     const arrivalTime = new Date(scheduledTime.getTime() + train.durationMinutes * 60 * 1000);
 
     const classQuotes = train.classes.map((clsCode) => {

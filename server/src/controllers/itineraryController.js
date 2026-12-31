@@ -18,6 +18,7 @@ const { bookMetro } = require('../services/adapters/metroAdapter');
 const { bookLocker } = require('../services/adapters/lockerAdapter');
 const {
   EV_CAB_TIERS,
+  buildIstDate,
   getCorridorTrains,
   getMetroLinesForStation,
   computeRailFare,
@@ -25,6 +26,7 @@ const {
   computeEvCabLiveSnapshot,
   computeTrainLiveLocation,
 } = require('../services/transitCatalog');
+const { getRailApiConfig, fetchLiveTrainStatus } = require('../services/indianRailApiService');
 
 async function generateUniqueBackupPin() {
   for (let i = 0; i < 15; i += 1) {
@@ -36,10 +38,7 @@ async function generateUniqueBackupPin() {
 }
 
 function buildAuthoritativeSlotDate(travelDate, slot = '06:30') {
-  const [h, m] = String(slot).split(':').map(Number);
-  const dt = new Date(travelDate);
-  dt.setHours(Number.isFinite(h) ? h : 6, Number.isFinite(m) ? m : 30, 0, 0);
-  return dt;
+  return buildIstDate(travelDate, slot);
 }
 
 async function createItinerary(req, res, next) {
@@ -553,39 +552,67 @@ async function getLiveTracking(req, res, next) {
       .lean();
 
     const nowMs = Date.now();
-    const legTelemetry = legs.map((leg) => {
-      const meta = leg.metadata || {};
-      if (leg.type === 'rail') {
-        const stops = Array.isArray(meta.stops) && meta.stops.length >= 2
-          ? meta.stops
-          : [itinerary.origin, itinerary.destination];
-        const scheduledMs = new Date(leg.scheduledTime).getTime();
-        const arrivalMs = meta.arrivalTime
-          ? new Date(meta.arrivalTime).getTime()
-          : scheduledMs + 100 * 60 * 1000;
-        const delayMinutes = Number(meta.delayMinutes || 0);
-        const loc = computeTrainLiveLocation({
-          trainNumber: meta.trainNumber || 'HSR',
-          trainName: meta.trainName || leg.title,
-          stops,
-          scheduledTimeMs: scheduledMs,
-          arrivalTimeMs: arrivalMs,
-          durationMinutes: Math.max(1, Math.round((arrivalMs - scheduledMs) / 60000)),
-          distanceKm: meta.distanceKm || 195,
-          delayMinutes,
-          status: leg.status,
-          platform: meta.platform || '1',
-          simulateContinuous: false,
-          nowMs,
-        });
+    const cfg = getRailApiConfig();
+    let liveMode = 'simulated_realtime';
+    let providerLabel = cfg.label;
 
-        return {
-          legId: leg._id.toString(),
-          type: 'rail',
-          status: leg.status,
-          ...loc,
-        };
-      }
+    const legTelemetry = await Promise.all(
+      legs.map(async (leg) => {
+        const meta = leg.metadata || {};
+        if (leg.type === 'rail') {
+          const stops = Array.isArray(meta.stops) && meta.stops.length >= 2
+            ? meta.stops
+            : [itinerary.origin, itinerary.destination];
+          const scheduledMs = new Date(leg.scheduledTime).getTime();
+          const arrivalMs = meta.arrivalTime
+            ? new Date(meta.arrivalTime).getTime()
+            : scheduledMs + 100 * 60 * 1000;
+          let delayMinutes = Number(meta.delayMinutes || 0);
+          const loc = computeTrainLiveLocation({
+            trainNumber: meta.trainNumber || 'HSR',
+            trainName: meta.trainName || leg.title,
+            stops,
+            scheduledTimeMs: scheduledMs,
+            arrivalTimeMs: arrivalMs,
+            durationMinutes: Math.max(1, Math.round((arrivalMs - scheduledMs) / 60000)),
+            distanceKm: meta.distanceKm || 195,
+            delayMinutes,
+            status: leg.status,
+            platform: meta.platform || '1',
+            simulateContinuous: false,
+            nowMs,
+          });
+
+          const livePatch = cfg.configured ? await fetchLiveTrainStatus(meta.trainNumber) : null;
+          if (livePatch) {
+            liveMode = 'live_api';
+            providerLabel = livePatch.providerLabel;
+            if (typeof livePatch.lat === 'number') loc.lat = livePatch.lat;
+            if (typeof livePatch.lng === 'number') loc.lng = livePatch.lng;
+            if (typeof livePatch.heading === 'number') loc.heading = livePatch.heading;
+            if (typeof livePatch.speedKmph === 'number') loc.speedKmph = livePatch.speedKmph;
+            if (typeof livePatch.distanceCoveredKm === 'number') loc.distanceCoveredKm = livePatch.distanceCoveredKm;
+            if (typeof livePatch.distanceKm === 'number') loc.distanceKm = livePatch.distanceKm;
+            if (typeof livePatch.progressPercent === 'number') loc.progressPercent = livePatch.progressPercent;
+            if (livePatch.currentStation) loc.currentStation = livePatch.currentStation;
+            if (livePatch.currentStationName) loc.currentStationName = livePatch.currentStationName;
+            if (livePatch.nextStation) loc.nextStation = livePatch.nextStation;
+            if (livePatch.nextStationName) loc.nextStationName = livePatch.nextStationName;
+            if (livePatch.platform) loc.platform = livePatch.platform;
+            if (Array.isArray(livePatch.stopTimeline) && livePatch.stopTimeline.length >= 2) {
+              loc.stopTimeline = livePatch.stopTimeline;
+            }
+            if (livePatch.liveMessage) loc.liveMessage = livePatch.liveMessage;
+            loc.delayMinutes = livePatch.delayMinutes;
+          }
+
+          return {
+            legId: leg._id.toString(),
+            type: 'rail',
+            status: leg.status,
+            ...loc,
+          };
+        }
 
       if (leg.type === 'ev_cab') {
         const live = computeEvCabLiveSnapshot(
@@ -659,13 +686,15 @@ async function getLiveTracking(req, res, next) {
         lockerUnit: meta.lockerUnit || null,
         availability: leg.status === 'cancelled' ? 'RELEASED' : leg.status === 'validated' ? 'UNLOCKED' : 'RESERVED',
       };
-    });
+      })
+    );
 
     return res.status(200).json({
       success: true,
       data: {
         itineraryId: itinerary._id.toString(),
-        mode: 'simulated_realtime',
+        mode: liveMode,
+        providerLabel,
         serverTime: new Date(nowMs).toISOString(),
         refreshIntervalSec: 5,
         legs: legTelemetry,

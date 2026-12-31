@@ -51,7 +51,12 @@ function loadRazorpayScript(): Promise<boolean> {
 function formatTimeOnly(iso: string): string {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return '--:--';
-  return dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return dt.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Kolkata',
+  });
 }
 
 function formatDuration(mins?: number): string {
@@ -476,17 +481,30 @@ function PlannerContent() {
           </p>
         </div>
         {results && (
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+          <div
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${
+              results.liveFeed?.mode === 'live_api'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-amber-200 bg-amber-50 text-amber-800'
+            }`}
+          >
+            <span
+              className={`h-2 w-2 animate-pulse rounded-full ${
+                results.liveFeed?.mode === 'live_api' ? 'bg-emerald-500' : 'bg-amber-500'
+              }`}
+            />
             <span>
-              Live simulation · Updated {lastUpdated || 'now'}
+              {results.liveFeed?.mode === 'live_api'
+                ? `LIVE · ${results.liveFeed.providerLabel || 'Indian Rail API'}`
+                : results.liveFeed?.providerLabel || 'Simulated feed'}{' '}
+              · Updated {lastUpdated || 'now'}
             </span>
             <button
               type="button"
               onClick={() => lastSearchRef.current && executeSearch(lastSearchRef.current, true)}
               disabled={liveRefreshing}
-              className="ml-1 inline-flex items-center text-emerald-700 hover:text-emerald-900 disabled:opacity-50"
-              title="Refresh live seats, metro countdown & cab ETAs"
+              className="ml-1 inline-flex items-center opacity-80 hover:opacity-100 disabled:opacity-50"
+              title="Refresh train schedule, metro countdown & cab ETAs"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${liveRefreshing ? 'animate-spin' : ''}`} />
             </button>

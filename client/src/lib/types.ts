@@ -95,7 +95,9 @@ export interface EvTierQuote {
 }
 
 export interface LiveFeedMeta {
-  mode: 'simulated_realtime';
+  mode: 'live_api' | 'simulated_realtime';
+  source?: string;
+  providerLabel?: string;
   refreshIntervalSec: number;
   generatedAt: string;
 }
@@ -160,7 +162,8 @@ export interface LiveTrainFleetItem {
 }
 
 export interface LiveTrainFleetResponse {
-  mode: 'simulated_realtime';
+  mode: 'live_api' | 'simulated_realtime';
+  providerLabel?: string;
   refreshIntervalSec: number;
   serverTime: string;
   count: number;
@@ -221,7 +224,8 @@ export interface LiveTrackingLeg {
 
 export interface LiveTrackingResponse {
   itineraryId: string;
-  mode: 'simulated_realtime';
+  mode: 'live_api' | 'simulated_realtime';
+  providerLabel?: string;
   serverTime: string;
   refreshIntervalSec: number;
   legs: LiveTrackingLeg[];

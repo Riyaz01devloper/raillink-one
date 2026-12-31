@@ -17,6 +17,7 @@ const { bookMetro } = require('../services/adapters/metroAdapter');
 const { bookLocker } = require('../services/adapters/lockerAdapter');
 const {
   EV_CAB_TIERS,
+  buildIstDate,
   getCorridorTrains,
   getMetroLinesForStation,
   computeRailFare,
@@ -38,10 +39,7 @@ async function generateUniqueBackupPin() {
 }
 
 function buildSlotDate(travelDate, slot = '06:30') {
-  const [h, m] = String(slot).split(':').map(Number);
-  const dt = new Date(travelDate);
-  dt.setHours(Number.isFinite(h) ? h : 6, Number.isFinite(m) ? m : 30, 0, 0);
-  return dt;
+  return buildIstDate(travelDate, slot);
 }
 
 async function getConfig(req, res) {
