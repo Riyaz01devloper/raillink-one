@@ -10,6 +10,8 @@ const {
   getRailApiConfig,
   fetchLiveTrainsBetweenStations,
   fetchLiveTrainStatus,
+  fetchLiveTrainFare,
+  fetchLiveSeatAvailability,
 } = require('../services/indianRailApiService');
 
 async function searchTrips(req, res, next) {
@@ -61,6 +63,52 @@ async function searchTrips(req, res, next) {
         ...opt,
         ...calculateLegFinancials('rail', opt.fareAmount, opt.commissionRate),
       }));
+
+    // Attempt real live fare & seat availability for top 3 trains when RailRadar is configured
+    let fareSeatsSource = 'simulated';
+    let fareSeatsUpgradeRequired = false;
+    if (liveTrainResp.source === 'live_api' && railOptions.length > 0) {
+      const topOpt = railOptions[0];
+      const topClass = topOpt.metadata?.classQuotes?.[0]?.code;
+      if (topClass) {
+        const [probeFare, probeSeats] = await Promise.all([
+          fetchLiveTrainFare({
+            trainNumber: topOpt.metadata.trainNumber,
+            origin,
+            destination,
+            travelDate,
+            classCode: topClass,
+          }),
+          fetchLiveSeatAvailability({
+            trainNumber: topOpt.metadata.trainNumber,
+            origin,
+            destination,
+            travelDate,
+            classCode: topClass,
+          }),
+        ]);
+
+        if (probeFare?.planUpgradeRequired || probeSeats?.planUpgradeRequired) {
+          fareSeatsUpgradeRequired = true;
+        } else if (probeFare?.source === 'live_api' || probeSeats?.source === 'live_api') {
+          fareSeatsSource = 'live_api';
+          if (probeFare?.source === 'live_api') {
+            topOpt.metadata.classQuotes[0].fareAmount = probeFare.fareAmount;
+            topOpt.metadata.classQuotes[0].fareSource = 'live_api';
+          }
+          if (probeSeats?.source === 'live_api') {
+            Object.assign(topOpt.metadata.classQuotes[0], {
+              status: probeSeats.status,
+              label: probeSeats.label,
+              seatsLeft: probeSeats.seatsLeft,
+              confirmProbability: probeSeats.confirmProbability,
+              tone: probeSeats.tone,
+              seatSource: 'live_api',
+            });
+          }
+        }
+      }
+    }
 
     const primaryRail = railOptions[0];
 
@@ -118,6 +166,8 @@ async function searchTrips(req, res, next) {
           mode: liveTrainResp.source === 'live_api' ? 'live_api' : 'simulated_realtime',
           source: liveTrainResp.source,
           providerLabel: liveTrainResp.providerLabel,
+          fareSeatsSource,
+          fareSeatsUpgradeRequired,
           refreshIntervalSec: 15,
           generatedAt: new Date().toISOString(),
         },

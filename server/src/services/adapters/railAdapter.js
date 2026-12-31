@@ -52,6 +52,8 @@ function searchRail({ partner, origin, destination, travelDate, trainsOverride =
         code: clsMeta.code,
         label: clsMeta.label,
         fareAmount: fare,
+        fareSource: 'estimated',
+        seatSource: 'simulated',
         ...availability,
       };
     });

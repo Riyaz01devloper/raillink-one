@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { EV_CAB_TIERS, DRIVER_POOL, computeEvCabLiveSnapshot } = require('../transitCatalog');
+const { EV_CAB_TIERS, DRIVER_POOL, computeEvCabLiveSnapshot, buildEvCabDeepLinks } = require('../transitCatalog');
 
 function searchEvCab({ partner, origin, destination, railScheduledTime, railArrivalTime }) {
   const results = [];
@@ -29,6 +29,7 @@ function searchEvCab({ partner, origin, destination, railScheduledTime, railArri
     });
     const defaultTier = tierQuotes.find((t) => t.tier === 'ev_sedan') || tierQuotes[0];
 
+    const firstLinks = buildEvCabDeepLinks(upperOrigin, 'first_mile');
     results.push({
       optionId: `ev_first_${partner._id}`,
       partnerId: partner._id.toString(),
@@ -53,6 +54,13 @@ function searchEvCab({ partner, origin, destination, railScheduledTime, railArri
         surgeLabel: defaultTier.surgeLabel,
         driverPreview: defaultTier.driverPreview,
         tierQuotes,
+        bookingModel: firstLinks.bookingModel,
+        zoneSummary: firstLinks.zoneSummary,
+        dataSource: 'partner_fleet_demo',
+        deepLinks: {
+          uberDeepLink: firstLinks.uberDeepLink,
+          googleMapsUrl: firstLinks.googleMapsUrl,
+        },
         liveUpdatedAt: new Date(nowMs).toISOString(),
       },
     });
@@ -79,6 +87,7 @@ function searchEvCab({ partner, origin, destination, railScheduledTime, railArri
     });
     const defaultTier = tierQuotes.find((t) => t.tier === 'ev_sedan') || tierQuotes[0];
 
+    const lastLinks = buildEvCabDeepLinks(upperDest, 'last_mile');
     results.push({
       optionId: `ev_last_${partner._id}`,
       partnerId: partner._id.toString(),
@@ -103,6 +112,13 @@ function searchEvCab({ partner, origin, destination, railScheduledTime, railArri
         surgeLabel: defaultTier.surgeLabel,
         driverPreview: defaultTier.driverPreview,
         tierQuotes,
+        bookingModel: lastLinks.bookingModel,
+        zoneSummary: lastLinks.zoneSummary,
+        dataSource: 'partner_fleet_demo',
+        deepLinks: {
+          uberDeepLink: lastLinks.uberDeepLink,
+          googleMapsUrl: lastLinks.googleMapsUrl,
+        },
         liveUpdatedAt: new Date(nowMs).toISOString(),
       },
     });
@@ -119,6 +135,7 @@ function bookEvCab({ partner, station, direction = 'first_mile', scheduledTime, 
   const tierMeta = EV_CAB_TIERS[tierKey];
   const platePrefix = station.toUpperCase() === 'MMCT' ? 'MH-01' : station.toUpperCase() === 'PUNE' ? 'MH-12' : station.toUpperCase() === 'SBC' ? 'KA-01' : station.toUpperCase() === 'MAS' ? 'TN-01' : station.toUpperCase() === 'HYB' ? 'TS-09' : station.toUpperCase() === 'HWH' ? 'WB-02' : station.toUpperCase() === 'JAI' ? 'RJ-14' : station.toUpperCase() === 'ADI' ? 'GJ-01' : station.toUpperCase() === 'AGC' ? 'UP-80' : station.toUpperCase() === 'LKO' ? 'UP-32' : 'DL-01';
 
+  const links = buildEvCabDeepLinks(station, direction);
   return {
     title:
       direction === 'first_mile'
@@ -143,6 +160,13 @@ function bookEvCab({ partner, station, direction = 'first_mile', scheduledTime, 
       batteryPercent: tierMeta.batteryMin + crypto.randomInt(0, 12),
       etaMinutes: tierMeta.baseEtaMin + crypto.randomInt(0, 3),
       vehicleNumber: `${platePrefix}-EV-${1000 + crypto.randomInt(0, 8999)}`,
+      bookingModel: links.bookingModel,
+      zoneSummary: links.zoneSummary,
+      dataSource: 'partner_fleet_demo',
+      deepLinks: {
+        uberDeepLink: links.uberDeepLink,
+        googleMapsUrl: links.googleMapsUrl,
+      },
       legacyCode: `${rideRef}/PIN:${pickupPin}`,
     },
   };

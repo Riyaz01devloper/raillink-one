@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { getMetroLinesForStation, computeMetroLiveSnapshot } = require('../transitCatalog');
+const { getMetroLinesForStation, computeMetroLiveSnapshot, buildMetroDeepLinks } = require('../transitCatalog');
 
 function searchMetro({ partner, destination, railArrivalTime }) {
   const dest = destination.toUpperCase();
@@ -12,6 +12,7 @@ function searchMetro({ partner, destination, railArrivalTime }) {
 
   return lines.map((line) => {
     const live = computeMetroLiveSnapshot(line, nowMs);
+    const links = buildMetroDeepLinks(dest, line);
     return {
       optionId: `metro_${partner._id}_${line.lineCode}`,
       partnerId: partner._id.toString(),
@@ -36,6 +37,14 @@ function searchMetro({ partner, destination, railArrivalTime }) {
         gateLane: line.gateLane,
         zones: `${line.stops.length} stops · Direct feeder`,
         validityHours: 24,
+        passType: links.passType,
+        fareSlab: links.fareSlab,
+        dataSource: 'static_schedule',
+        deepLinks: {
+          googleMapsTransitUrl: links.googleMapsTransitUrl,
+          officialPortalUrl: links.officialPortalUrl,
+          osmStationUrl: links.osmStationUrl,
+        },
         live,
       },
     };
@@ -45,6 +54,7 @@ function searchMetro({ partner, destination, railArrivalTime }) {
 function bookMetro({ partner, station, scheduledTime, fareAmount, metadata = {} }) {
   const entryCode = `MTR-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const lineName = metadata.lineName || `Feeder Metro Pass`;
+  const links = buildMetroDeepLinks(station, metadata);
 
   return {
     title: `${lineName} (${station})`,
@@ -57,6 +67,14 @@ function bookMetro({ partner, station, scheduledTime, fareAmount, metadata = {} 
       station: station.toUpperCase(),
       entryCode,
       gateLane: metadata.gateLane || 'Turnstile M1–M4',
+      passType: metadata.passType || links.passType,
+      fareSlab: metadata.fareSlab || links.fareSlab,
+      dataSource: 'static_schedule',
+      deepLinks: metadata.deepLinks || {
+        googleMapsTransitUrl: links.googleMapsTransitUrl,
+        officialPortalUrl: links.officialPortalUrl,
+        osmStationUrl: links.osmStationUrl,
+      },
       legacyCode: entryCode,
     },
   };

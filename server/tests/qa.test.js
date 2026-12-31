@@ -726,6 +726,29 @@ async function runQA() {
       assert(longHaul.distanceKm > 1500, `Expected Haversine >1500 km for LKO->SBC, got ${longHaul.distanceKm}`);
       return `CNB→MMCT 12533 ${pushpak.distanceKm} km @ 23:10 IST; LKO→SBC ${longHaul.distanceKm} km`;
     });
+
+    // QA-22: Metro & EV cab honest deep links + PARTNER_DISPATCH_ALERT audit hook
+    await runCase('QA-22', 'Metro & EV cab deep links + partner dispatch alert logged', async () => {
+      const searchRes = await req('/trips/search', {
+        method: 'POST',
+        headers: jsonHeaders(travelerAuth.token),
+        body: JSON.stringify({ origin: 'NDLS', destination: 'AGC', travelDate: tomorrow }),
+      });
+      assert.strictEqual(searchRes.status, 200);
+      const cabOpt = searchRes.json.data.addons.evCabOptions[0];
+      const metroOpt = searchRes.json.data.addons.metroOptions[0];
+      assert(cabOpt.metadata.deepLinks.uberDeepLink.startsWith('https://m.uber.com/ul/'));
+      assert(cabOpt.metadata.deepLinks.googleMapsUrl.includes('google.com/maps/dir'));
+      assert(metroOpt.metadata.deepLinks.googleMapsTransitUrl.includes('travelmode=transit'));
+      assert(metroOpt.metadata.deepLinks.officialPortalUrl.startsWith('https://'));
+
+      const dispatchLog = await AuditLog.findOne({
+        action: 'PARTNER_DISPATCH_ALERT',
+        'details.itineraryId': primaryItinerary._id.toString(),
+      }).lean();
+      assert(dispatchLog, 'Expected PARTNER_DISPATCH_ALERT AuditLog for booked EV cab leg');
+      return `Uber + Google Transit + ${metroOpt.metadata.passType} + dispatch alert OK`;
+    });
   } finally {
     // Restore suspended partner & remove temporary QA test artifacts
     if (suspendedEvPartnerId) {

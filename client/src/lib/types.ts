@@ -70,9 +70,11 @@ export interface AvailableStationsResponse {
 }
 
 export interface RailClassQuote {
-  code: 'CC' | 'EC' | '3A' | '2A' | '1A';
+  code: 'SL' | 'CC' | 'EC' | '3A' | '2A' | '1A';
   label: string;
   fareAmount: number;
+  fareSource?: 'live_api' | 'estimated';
+  seatSource?: 'live_api' | 'simulated';
   status: 'AVL' | 'RAC' | 'WL';
   seatsLeft: number;
   confirmProbability: number;
@@ -98,6 +100,8 @@ export interface LiveFeedMeta {
   mode: 'live_api' | 'simulated_realtime';
   source?: string;
   providerLabel?: string;
+  fareSeatsSource?: 'live_api' | 'simulated';
+  fareSeatsUpgradeRequired?: boolean;
   refreshIntervalSec: number;
   generatedAt: string;
 }
@@ -217,6 +221,18 @@ export interface LiveTrackingLeg {
   headwayMinutes?: number;
   crowdLevel?: string;
   lineStatus?: string;
+  passType?: string;
+  fareSlab?: string;
+  dataSource?: string;
+  bookingModel?: string;
+  zoneSummary?: string;
+  deepLinks?: {
+    googleMapsTransitUrl?: string;
+    officialPortalUrl?: string;
+    osmStationUrl?: string;
+    uberDeepLink?: string;
+    googleMapsUrl?: string;
+  };
   // locker
   lockerUnit?: string | null;
   availability?: string;

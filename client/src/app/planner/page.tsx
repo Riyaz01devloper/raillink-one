@@ -20,6 +20,7 @@ import {
   MapPin,
   Users,
   Zap,
+  ExternalLink,
 } from 'lucide-react';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { api } from '@/lib/api';
@@ -637,8 +638,18 @@ function PlannerContent() {
         </div>
       )}
 
+      {results && results.liveFeed?.fareSeatsUpgradeRequired && (
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <span>
+            <strong>Train schedules &amp; live GPS are real (RailRadar Live).</strong>{' '}
+            Live IRCTC fares &amp; seat availability (<code>/fare</code> &amp; <code>/seats</code>) require a paid RailRadar Developer plan — showing category-based estimated fares &amp; demo availability in the meantime.
+          </span>
+        </div>
+      )}
+
       {results && (
-        <div className="mt-8 grid gap-6 lg:grid-cols-3">
+        <div className="mt-6 grid gap-6 lg:grid-cols-3">
           <div className="space-y-8 lg:col-span-2">
             {/* 1. ConfirmTkt-style Train List */}
             <div>
@@ -748,9 +759,9 @@ function PlannerContent() {
                               </div>
                               <p className="mt-1 text-[11px] font-semibold">{cq.label}</p>
                               <p className="text-[10px] opacity-85">
-                                {cq.status === 'AVL'
-                                  ? `${cq.confirmProbability}% confirmed · +5% GST`
-                                  : `${cq.confirmProbability}% confirm chance`}
+                                {cq.seatSource === 'live_api'
+                                  ? `LIVE · ${cq.confirmProbability}% confirm`
+                                  : `Est. fare · Demo seats (${cq.confirmProbability}%)`}
                               </p>
                             </button>
                           );
@@ -762,19 +773,25 @@ function PlannerContent() {
               </div>
             </div>
 
-            {/* 2. Uber-style EV Cab Ride Selector */}
+            {/* 2. Fixed-Rate Partner EV Cab Transfers + Live Uber Deep Link */}
             {results.addons.evCabOptions.length > 0 && (
               <div>
-                <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-slate-900">
-                  <CarFront className="h-5 w-5 text-emerald-600" />
-                  2. EV Cab Pickup & Drop (Uber-style live fleet)
-                </h2>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                    <CarFront className="h-5 w-5 text-emerald-600" />
+                    2. EV Cab Pickup &amp; Drop (Fixed-Rate Partner Transfer)
+                  </h2>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                    Flat-zone fare · Demo fleet ETA
+                  </span>
+                </div>
                 <div className="space-y-4">
                   {results.addons.evCabOptions.map((cab) => {
                     const isAdded = selectedAddonIds.includes(cab.optionId);
                     const activeTier = selectedEvTier[cab.optionId] || cab.metadata?.tier || 'ev_sedan';
                     const tiers: EvTierQuote[] = cab.metadata?.tierQuotes || [];
                     const currentTier = tiers.find((t) => t.tier === activeTier);
+                    const cabLinks = cab.metadata?.deepLinks || {};
 
                     return (
                       <div
@@ -787,18 +804,13 @@ function PlannerContent() {
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-sm font-bold text-slate-900">{cab.title}</p>
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                <Zap className="h-3 w-3" />
-                                {currentTier?.nearbyDrivers || 4} cabs nearby · {currentTier?.etaMinutes || 3} min ETA
+                              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                <Zap className="h-3 w-3 text-emerald-600" />
+                                Est. {currentTier?.etaMinutes || 4} min ETA (demo)
                               </span>
-                              {currentTier && currentTier.surgeMultiplier > 1 && (
-                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                                  {currentTier.surgeLabel}
-                                </span>
-                              )}
                             </div>
                             <p className="mt-0.5 text-xs text-slate-500">
-                              {cab.partnerName} · Zero-emission EV fleet · Instant Pickup PIN
+                              {cab.partnerName} · {cab.metadata?.zoneSummary || 'Flat-zone rate (up to 10 km) · Auto-shifts on train delays'}
                             </p>
                           </div>
 
@@ -890,6 +902,34 @@ function PlannerContent() {
                             />
                           </div>
                         )}
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
+                          {cabLinks.uberDeepLink && (
+                            <a
+                              href={cabLinks.uberDeepLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-900 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                            >
+                              Book Live on Uber
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                          {cabLinks.googleMapsUrl && (
+                            <a
+                              href={cabLinks.googleMapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Route (Google Maps)
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                          <span className="text-[10px] text-slate-400">
+                            Or bundle fixed-rate EV pass above in single checkout
+                          </span>
+                        </div>
                       </div>
                     );
                   })}
@@ -900,23 +940,36 @@ function PlannerContent() {
             {/* 3. Real-Time City Metro Routes */}
             {results.addons.metroOptions.length > 0 && (
               <div>
-                <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-slate-900">
-                  <TramFront className="h-5 w-5 text-sky-600" />
-                  3. Connected City Metro ({results.destinationMeta?.metroNetwork || results.destination})
-                </h2>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                    <TramFront className="h-5 w-5 text-sky-600" />
+                    3. Connected City Metro ({results.destinationMeta?.metroNetwork || results.destination})
+                  </h2>
+                  <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-semibold text-sky-800 ring-1 ring-sky-200">
+                    Open-Entry 24h QR Pass · Works on any train
+                  </span>
+                </div>
                 <div className="space-y-3">
                   {results.addons.metroOptions.map((metro) => {
                     const chosen = selectedAddonIds.includes(metro.optionId);
                     const meta = metro.metadata || {};
                     const live = meta.live || {};
+                    const deepLinks = meta.deepLinks || {};
                     const stops: string[] = Array.isArray(meta.stops) ? meta.stops : [];
 
                     return (
-                      <button
+                      <div
                         key={metro.optionId}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         onClick={() => toggleAddon(metro.optionId)}
-                        className={`flex w-full flex-col gap-2 rounded-2xl border p-4 text-left transition ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleAddon(metro.optionId);
+                          }
+                        }}
+                        className={`flex w-full cursor-pointer flex-col gap-2 rounded-2xl border p-4 text-left transition ${
                           chosen
                             ? 'border-sky-600 bg-sky-50/40 ring-1 ring-sky-600'
                             : 'border-slate-200 bg-white hover:border-slate-300'
@@ -933,16 +986,15 @@ function PlannerContent() {
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
                                 <p className="text-sm font-bold text-slate-900">{metro.title}</p>
-                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                  Next train in {live.nextTrainMinutes || 4} min
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                  Est. every {live.headwayMinutes || meta.headwayMinutes || 5} min
                                 </span>
                               </div>
                               <p className="text-xs text-slate-500">
-                                {meta.network} · Every {live.headwayMinutes || meta.headwayMinutes || 5} min · Crowd:{' '}
-                                <strong>{live.crowdLevel || 'Moderate'}</strong>
+                                {meta.network} · {meta.fareSlab || 'Standard zone fare · 0% GST'}
                               </p>
                               <p className="mt-1 text-[11px] text-slate-600">
-                                {meta.gateLane} · ~{meta.travelMinutes || 18} min journey
+                                {meta.gateLane} · ~{meta.travelMinutes || 18} min journey · Valid 24 hrs
                               </p>
                             </div>
                           </div>
@@ -975,7 +1027,34 @@ function PlannerContent() {
                             Stops: <span className="font-medium text-slate-700">{stops.join(' → ')}</span>
                           </p>
                         )}
-                      </button>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          {deepLinks.googleMapsTransitUrl && (
+                            <a
+                              href={deepLinks.googleMapsTransitUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100"
+                            >
+                              Live Timings (Google Maps)
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                          {deepLinks.officialPortalUrl && (
+                            <a
+                              href={deepLinks.officialPortalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Official Metro Site
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>

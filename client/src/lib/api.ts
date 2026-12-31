@@ -169,7 +169,7 @@ export const api = {
       partnerId: string;
       type: LegType;
       departureSlot?: string;
-      seatClassCode?: 'CC' | 'EC' | '3A' | '2A' | '1A';
+      seatClassCode?: 'SL' | 'CC' | 'EC' | '3A' | '2A' | '1A';
       direction?: 'first_mile' | 'last_mile';
       evTier?: 'ev_auto' | 'ev_mini' | 'ev_sedan' | 'ev_xl';
       metroLineCode?: string;
@@ -272,7 +272,7 @@ export const api = {
       partnerId: string;
       type: LegType;
       departureSlot?: string;
-      seatClassCode?: 'CC' | 'EC' | '3A' | '2A' | '1A';
+      seatClassCode?: 'SL' | 'CC' | 'EC' | '3A' | '2A' | '1A';
       direction?: 'first_mile' | 'last_mile';
       evTier?: 'ev_auto' | 'ev_mini' | 'ev_sedan' | 'ev_xl';
       metroLineCode?: string;

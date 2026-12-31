@@ -21,6 +21,8 @@ const {
   buildIstDate,
   getCorridorTrains,
   getMetroLinesForStation,
+  buildMetroDeepLinks,
+  buildEvCabDeepLinks,
   computeRailFare,
   computeMetroLiveSnapshot,
   computeEvCabLiveSnapshot,
@@ -257,7 +259,7 @@ async function createItinerary(req, res, next) {
         session,
       });
 
-      await AuditLog.create(
+      await AuditLog.insertMany(
         [
           {
             actorId: req.user._id,
@@ -270,6 +272,22 @@ async function createItinerary(req, res, next) {
               grandTotal: totals.grandTotal,
             },
           },
+          ...legDocs
+            .filter((l) => l.type === 'ev_cab')
+            .map((cabLeg) => ({
+              actorId: req.user._id,
+              action: 'PARTNER_DISPATCH_ALERT',
+              targetId: cabLeg._id.toString(),
+              details: {
+                itineraryId: itinerary._id.toString(),
+                partnerId: cabLeg.partnerId.toString(),
+                direction: cabLeg.metadata?.direction || 'first_mile',
+                station: cabLeg.metadata?.station || origin,
+                pickupTime: cabLeg.scheduledTime,
+                rideRef: cabLeg.metadata?.rideRef,
+                channel: 'webhook_ready',
+              },
+            })),
         ],
         opts
       );
@@ -644,10 +662,13 @@ async function getLiveTracking(req, res, next) {
           etaMin = Math.max(1, live.etaMinutes - Math.floor(cycle / 3));
         }
 
+        const evStation = meta.station || itinerary.origin;
+        const evDirection = meta.direction || 'first_mile';
+        const cabLinks = buildEvCabDeepLinks(evStation, evDirection);
         return {
           legId: leg._id.toString(),
           type: 'ev_cab',
-          direction: meta.direction || 'first_mile',
+          direction: evDirection,
           status: leg.status,
           rideStage,
           etaMinutes: etaMin,
@@ -658,14 +679,23 @@ async function getLiveTracking(req, res, next) {
           vehicleType: meta.vehicleType || 'EV Sedan',
           batteryPercent: meta.batteryPercent || live.batteryPercent,
           pickupPin: meta.pickupPin || null,
-          pickupPoint: meta.pickupPoint || `${meta.station || itinerary.origin} Pickup Bay`,
+          pickupPoint: meta.pickupPoint || `${evStation} Pickup Bay`,
+          bookingModel: meta.bookingModel || cabLinks.bookingModel,
+          zoneSummary: meta.zoneSummary || cabLinks.zoneSummary,
+          dataSource: 'partner_fleet_demo',
+          deepLinks: {
+            uberDeepLink: cabLinks.uberDeepLink,
+            googleMapsUrl: cabLinks.googleMapsUrl,
+          },
         };
       }
 
       if (leg.type === 'metro') {
-        const lines = getMetroLinesForStation(meta.station || itinerary.destination);
+        const stationCode = meta.station || itinerary.destination;
+        const lines = getMetroLinesForStation(stationCode);
         const line = lines.find((l) => l.lineCode === meta.lineCode) || lines[0];
         const snap = computeMetroLiveSnapshot(line, nowMs);
+        const links = buildMetroDeepLinks(stationCode, line);
         return {
           legId: leg._id.toString(),
           type: 'metro',
@@ -675,6 +705,14 @@ async function getLiveTracking(req, res, next) {
           color: line.color,
           gateLane: meta.gateLane || line.gateLane,
           stops: line.stops,
+          passType: meta.passType || links.passType,
+          fareSlab: meta.fareSlab || links.fareSlab,
+          dataSource: 'static_schedule',
+          deepLinks: {
+            googleMapsTransitUrl: links.googleMapsTransitUrl,
+            officialPortalUrl: links.officialPortalUrl,
+            osmStationUrl: links.osmStationUrl,
+          },
           ...snap,
         };
       }

@@ -21,7 +21,7 @@ const createItinerarySchema = z.object({
         partnerId: z.string().regex(objectIdRegex, 'Invalid partnerId'),
         type: z.enum(['rail', 'ev_cab', 'metro', 'locker']),
         departureSlot: z.string().optional(),
-        seatClassCode: z.enum(['CC', 'EC', '3A', '2A', '1A']).optional(),
+        seatClassCode: z.enum(['SL', 'CC', 'EC', '3A', '2A', '1A']).optional(),
         direction: z.enum(['first_mile', 'last_mile']).optional(),
         evTier: z.enum(['ev_auto', 'ev_mini', 'ev_sedan', 'ev_xl']).optional(),
         metroLineCode: z.string().trim().max(40).optional(),

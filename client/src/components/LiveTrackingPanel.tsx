@@ -12,6 +12,7 @@ import {
   Navigation,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { TrainLiveMap } from '@/components/TrainLiveMap';
@@ -233,7 +234,7 @@ export function LiveTrackingPanel({ itineraryId, isOffline }: LiveTrackingPanelP
                   </div>
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                     <Navigation className="h-3 w-3" />
-                    {RIDE_STAGE_LABEL[leg.rideStage || 'EN_ROUTE_TO_PICKUP'] || 'Driver Assigned'} · {leg.etaMinutes} min
+                    Partner EV Transfer · Est. {leg.etaMinutes} min (demo)
                   </span>
                 </div>
 
@@ -272,6 +273,32 @@ export function LiveTrackingPanel({ itineraryId, isOffline }: LiveTrackingPanelP
                 {leg.pickupPoint && (
                   <p className="mt-1 text-[10px] text-slate-500">Pickup: {leg.pickupPoint}</p>
                 )}
+                {leg.deepLinks && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {leg.deepLinks.uberDeepLink && (
+                      <a
+                        href={leg.deepLinks.uberDeepLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-900 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-800"
+                      >
+                        Open in Uber
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                    {leg.deepLinks.googleMapsUrl && (
+                      <a
+                        href={leg.deepLinks.googleMapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        Google Maps Route
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             );
           }
@@ -290,12 +317,38 @@ export function LiveTrackingPanel({ itineraryId, isOffline }: LiveTrackingPanelP
                 </div>
                 <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
                   <Clock className="h-3 w-3" />
-                  Next train in {leg.nextTrainMinutes || 3} min
+                  Open-Entry 24h Pass · Est. every {leg.headwayMinutes || 5}m
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-slate-600">
-                {leg.network} · {leg.gateLane} · Crowd: <strong>{leg.crowdLevel || 'Moderate'}</strong>
+                {leg.network} · {leg.gateLane}
               </p>
+              {leg.deepLinks && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {leg.deepLinks.googleMapsTransitUrl && (
+                    <a
+                      href={leg.deepLinks.googleMapsTransitUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-800 hover:bg-sky-100"
+                    >
+                      Live Timings (Google Maps)
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  {leg.deepLinks.officialPortalUrl && (
+                    <a
+                      href={leg.deepLinks.officialPortalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Official Site
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}

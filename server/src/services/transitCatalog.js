@@ -27,6 +27,7 @@ const STATIONS = {
 // Train class pricing multipliers & labels (relative to base EC fare)
 // Default `CC` on NDLS-AGC 06:30 keeps exact ₹1000 fare for backward compatibility with QA-02.
 const TRAIN_CLASSES = {
+  SL: { code: 'SL', label: 'Sleeper Class', multiplier: 0.42 },
   CC: { code: 'CC', label: 'AC Chair Car', multiplier: 1.0 },
   EC: { code: 'EC', label: 'Executive Chair Car', multiplier: 1.65 },
   '3A': { code: '3A', label: 'AC 3-Tier', multiplier: 1.15 },
@@ -283,6 +284,63 @@ function getCorridorTrains(origin, destination) {
     { trainNumber: '12005', trainName: `${upperOrigin}-${upperDest} Shatabdi`, category: 'Shatabdi', departureSlot: '09:45', durationMinutes: Math.round(fastDuration * 1.08), distanceKm, baseFare: sfFare, defaultClass: 'CC', classes: ['CC', 'EC'], daysOfWeek: 'Daily', platform: '4', punctuality: 93, stops: [upperOrigin, upperDest] },
     { trainNumber: '12009', trainName: `${upperOrigin}-${upperDest} Intercity SF`, category: 'Superfast', departureSlot: '15:10', durationMinutes: sfDuration, distanceKm, baseFare: Math.max(380, Math.round((sfFare * 0.85) / 10) * 10), defaultClass: 'CC', classes: ['CC', '3A', '2A'], daysOfWeek: 'Daily', platform: '6', punctuality: 90, stops: [upperOrigin, upperDest] },
   ];
+}
+
+// Official city metro portals & distance-slab fare ranges
+const METRO_OFFICIAL_PORTALS = {
+  NDLS: { officialUrl: 'https://www.delhimetrorail.com', fareSlab: 'DMRC official slab ₹10–₹60 · 0% GST' },
+  AGC: { officialUrl: 'https://www.upmetrorail.com', fareSlab: 'UPMRC Agra slab ₹10–₹60 · 0% GST' },
+  JAI: { officialUrl: 'https://transport.rajasthan.gov.in/jmrc', fareSlab: 'JMRC slab ₹10–₹30 · 0% GST' },
+  BPL: { officialUrl: 'https://www.mpmetrorail.com', fareSlab: 'MPMRC slab ₹10–₹40 · 0% GST' },
+  LKO: { officialUrl: 'https://www.upmetrorail.com', fareSlab: 'UPMRC Lucknow slab ₹10–₹60 · 0% GST' },
+  CNB: { officialUrl: 'https://www.upmetrorail.com', fareSlab: 'UPMRC Kanpur slab ₹10–₹40 · 0% GST' },
+  VNS: { officialUrl: 'https://varanasismartcity.gov.in', fareSlab: 'Feeder pass ₹20–₹45 · 0% GST' },
+  MMCT: { officialUrl: 'https://www.mmrcl.com', fareSlab: 'Mumbai Metro slab ₹10–₹70 · 0% GST' },
+  PUNE: { officialUrl: 'https://www.punemetrorail.org', fareSlab: 'Pune Metro slab ₹10–₹35 · 0% GST' },
+  ADI: { officialUrl: 'https://www.gujaratmetrorail.com', fareSlab: 'GMRC slab ₹5–₹30 · 0% GST' },
+  SBC: { officialUrl: 'https://english.bmrc.co.in', fareSlab: 'Namma Metro slab ₹10–₹60 · 0% GST' },
+  MAS: { officialUrl: 'https://chennaimetrorail.org', fareSlab: 'CMRL slab ₹10–₹50 · 0% GST' },
+  HYB: { officialUrl: 'https://www.ltmetro.com', fareSlab: 'HMRL slab ₹10–₹60 · 0% GST' },
+  HWH: { officialUrl: 'https://mtp.indianrailways.gov.in', fareSlab: 'Kolkata Metro slab ₹5–₹30 · 0% GST' },
+};
+
+function buildMetroDeepLinks(stationCode, line) {
+  const upper = String(stationCode || '').toUpperCase();
+  const coords = getStationCoords(upper);
+  const portal = METRO_OFFICIAL_PORTALS[upper] || {
+    officialUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${upper} Metro Station India`),
+    fareSlab: 'City metro standard zone fare · 0% GST',
+  };
+  const destName = line?.stops?.[line.stops.length - 1] || line?.to || `${upper} Metro`;
+  return {
+    googleMapsTransitUrl: `https://www.google.com/maps/dir/?api=1&origin=${coords.lat},${coords.lng}&destination=${encodeURIComponent(`${destName} Metro Station`)}&travelmode=transit`,
+    officialPortalUrl: portal.officialUrl,
+    osmStationUrl: `https://www.openstreetmap.org/?mlat=${coords.lat}&mlon=${coords.lng}#map=16/${coords.lat}/${coords.lng}`,
+    fareSlab: portal.fareSlab,
+    passType: 'Open-Entry 24h QR Pass',
+  };
+}
+
+function buildEvCabDeepLinks(stationCode, direction = 'first_mile') {
+  const upper = String(stationCode || '').toUpperCase();
+  const coords = getStationCoords(upper);
+  const nick = encodeURIComponent(`${coords.name} (${upper}) Station`);
+  const isLastMile = direction === 'last_mile';
+
+  const uberDeepLink = isLastMile
+    ? `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${coords.lat}&pickup[longitude]=${coords.lng}&pickup[nickname]=${nick}`
+    : `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=${coords.lat}&dropoff[longitude]=${coords.lng}&dropoff[nickname]=${nick}`;
+
+  const googleMapsUrl = isLastMile
+    ? `https://www.google.com/maps/dir/?api=1&origin=${coords.lat},${coords.lng}&travelmode=driving`
+    : `https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}&travelmode=driving`;
+
+  return {
+    uberDeepLink,
+    googleMapsUrl,
+    bookingModel: 'Fixed-Rate Partner EV Transfer',
+    zoneSummary: 'Flat-zone rate (up to 10 km) · Auto-shifts on RailRadar delays',
+  };
 }
 
 function getMetroLinesForStation(stationCode) {
@@ -635,6 +693,8 @@ module.exports = {
   haversineRailKm,
   getCorridorTrains,
   getMetroLinesForStation,
+  buildMetroDeepLinks,
+  buildEvCabDeepLinks,
   computeRailFare,
   computeSeatAvailability,
   computeMetroLiveSnapshot,

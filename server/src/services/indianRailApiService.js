@@ -17,9 +17,13 @@ const { getStationCoords, haversineRailKm } = require('./transitCatalog');
 
 const CACHE_TTL_SEARCH_MS = 2 * 60 * 1000;
 const CACHE_TTL_LIVE_MS = 20 * 1000;
+const CACHE_TTL_FARE_MS = 10 * 60 * 1000;
+const CACHE_TTL_SEATS_MS = 60 * 1000;
+const CACHE_TTL_UPGRADE_BLOCK_MS = 10 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 5500;
 
 const cache = new Map();
+let railRadarPlanLockedUntil = 0;
 
 function getCached(key) {
   const entry = cache.get(key);
@@ -175,30 +179,54 @@ function normalizeTrainRecord(item, origin, destination) {
         .filter((c) => supported.includes(c))
     : [];
   const trainTypeStr = String(t.type || item.train_type || item.type || '').toLowerCase();
+  const category = inferCategory(trainName, t.type || item.train_type || item.type);
+
   if (classes.length === 0) {
-    if (trainTypeStr.includes('shatabdi') || trainTypeStr.includes('vande') || trainTypeStr.includes('tejas')) {
+    if (category === 'Vande Bharat' || category === 'Shatabdi' || category === 'Tejas') {
       classes = ['CC', 'EC'];
+    } else if (category === 'Rajdhani' || category === 'Duronto') {
+      classes = ['3A', '2A', '1A'];
     } else if (trainTypeStr.includes('emu') || trainTypeStr.includes('memu')) {
       classes = ['CC'];
+    } else if (distanceKm > 450) {
+      classes = ['SL', '3A', '2A', '1A'];
     } else {
-      classes = distanceKm > 450 ? ['3A', '2A', '1A'] : ['CC', '3A', '2A'];
+      classes = ['CC', 'SL', '3A'];
     }
   }
 
+  // Category-aware fare estimate (used ONLY when live /fare endpoint is plan-locked/unavailable)
+  // Aligns closely with real Indian Railways tariffs (Rajdhani/Duronto include dynamic fare + catering)
   const defaultClass = classes[0];
-  const baseFare = trainTypeStr.includes('emu') || trainTypeStr.includes('memu')
-    ? Math.max(80, Math.round((distanceKm * 0.45) / 10) * 10)
-    : Math.max(
-        380,
-        Math.round((distanceKm * (defaultClass === 'CC' ? 1.45 : 1.32)) / 10) * 10
-      );
+  let ratePerKm = 1.18;
+  let cateringExtra = 0;
+  if (category === 'Rajdhani' || category === 'Duronto') {
+    ratePerKm = 1.88;
+    cateringExtra = 340;
+  } else if (category === 'Vande Bharat' || category === 'Tejas') {
+    ratePerKm = 2.05;
+    cateringExtra = 260;
+  } else if (category === 'Shatabdi') {
+    ratePerKm = 1.95;
+    cateringExtra = 220;
+  } else if (trainTypeStr.includes('emu') || trainTypeStr.includes('memu')) {
+    ratePerKm = 0.45;
+  }
+
+  const baseFare =
+    defaultClass === 'SL'
+      ? Math.max(180, Math.round((distanceKm * 0.47) / 5) * 5)
+      : Math.max(
+          trainTypeStr.includes('emu') ? 80 : 380,
+          Math.round((distanceKm * ratePerKm + cateringExtra) / 10) * 10
+        );
 
   const stops = [origin.toUpperCase(), destination.toUpperCase()];
 
   return {
     trainNumber,
     trainName,
-    category: inferCategory(trainName, t.type || item.train_type || item.type),
+    category,
     departureSlot,
     durationMinutes,
     distanceKm: Math.round(distanceKm),
@@ -207,7 +235,7 @@ function normalizeTrainRecord(item, origin, destination) {
     classes: [...new Set(classes)].slice(0, 4),
     daysOfWeek: normalizeDays(t.runDays || item.run_days || item.daysOfWeek || item.days),
     platform: String(fromObj.platform || item.platform || item.from_platform || '1'),
-    punctuality: trainTypeStr.includes('shatabdi') || trainTypeStr.includes('vande') ? 96 : 91,
+    punctuality: category === 'Shatabdi' || category === 'Vande Bharat' ? 96 : 91,
     stops,
     totalHaltsBetween: typeof item.totalHaltsBetween === 'number' ? item.totalHaltsBetween : undefined,
     fromLiveApi: true,
@@ -450,8 +478,139 @@ async function fetchLiveTrainStatus(trainNumber) {
   }
 }
 
+/**
+ * Fetch real itemized ticket fare from RailRadar `/v1/trains/{number}/fare`.
+ * Automatically activates when the account has a Developer/Growth/Scale subscription;
+ * gracefully returns { planUpgradeRequired: true } on Free tier HTTP 403.
+ */
+async function fetchLiveTrainFare({ trainNumber, origin, destination, travelDate, classCode, quotaCode = 'GN' }) {
+  const cfg = getRailApiConfig();
+  if (!cfg.configured || cfg.provider !== 'railradar') return null;
+  if (Date.now() < railRadarPlanLockedUntil) {
+    return { planUpgradeRequired: true };
+  }
+
+  const isoDate = String(travelDate).slice(0, 10);
+  const key = `fare:${trainNumber}:${origin}:${destination}:${isoDate}:${classCode}:${quotaCode}`;
+  const hit = getCached(key);
+  if (hit) return hit;
+
+  try {
+    const url = `${cfg.baseUrl}/v1/trains/${encodeURIComponent(
+      trainNumber
+    )}/fare?source=${encodeURIComponent(origin)}&destination=${encodeURIComponent(
+      destination
+    )}&journeyDate=${encodeURIComponent(isoDate)}&classCode=${encodeURIComponent(
+      classCode
+    )}&quotaCode=${encodeURIComponent(quotaCode)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const res = await fetch(url, {
+      headers: { 'x-api-key': cfg.apiKey, Authorization: `Bearer ${cfg.apiKey}` },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (res.status === 403) {
+      const errJson = await res.json().catch(() => null);
+      if (errJson?.error?.code === 'PLAN_UPGRADE_REQUIRED') {
+        railRadarPlanLockedUntil = Date.now() + CACHE_TTL_UPGRADE_BLOCK_MS;
+        return { planUpgradeRequired: true };
+      }
+      return null;
+    }
+    if (!res.ok) return null;
+
+    const json = await res.json();
+    const d = json?.data || json;
+    const totalFare = Number(d?.totalFare || d?.fare?.total || d?.netFare || d?.total || 0);
+    if (!Number.isFinite(totalFare) || totalFare <= 0) return null;
+
+    const result = { source: 'live_api', fareAmount: Math.round(totalFare), breakdown: d };
+    setCached(key, result, CACHE_TTL_FARE_MS);
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch real seat availability (`AVL`/`RAC`/`WL`) from RailRadar `/v1/trains/{number}/seats`.
+ * Automatically activates when the account has a Developer/Growth/Scale subscription;
+ * gracefully returns { planUpgradeRequired: true } on Free tier HTTP 403.
+ */
+async function fetchLiveSeatAvailability({ trainNumber, origin, destination, travelDate, classCode, quotaCode = 'GN' }) {
+  const cfg = getRailApiConfig();
+  if (!cfg.configured || cfg.provider !== 'railradar') return null;
+  if (Date.now() < railRadarPlanLockedUntil) {
+    return { planUpgradeRequired: true };
+  }
+
+  const isoDate = String(travelDate).slice(0, 10);
+  const key = `seats:${trainNumber}:${origin}:${destination}:${isoDate}:${classCode}:${quotaCode}`;
+  const hit = getCached(key);
+  if (hit) return hit;
+
+  try {
+    const url = `${cfg.baseUrl}/v1/trains/${encodeURIComponent(
+      trainNumber
+    )}/seats?source=${encodeURIComponent(origin)}&destination=${encodeURIComponent(
+      destination
+    )}&journeyDate=${encodeURIComponent(isoDate)}&classCode=${encodeURIComponent(
+      classCode
+    )}&quotaCode=${encodeURIComponent(quotaCode)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const res = await fetch(url, {
+      headers: { 'x-api-key': cfg.apiKey, Authorization: `Bearer ${cfg.apiKey}` },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (res.status === 403) {
+      const errJson = await res.json().catch(() => null);
+      if (errJson?.error?.code === 'PLAN_UPGRADE_REQUIRED') {
+        railRadarPlanLockedUntil = Date.now() + CACHE_TTL_UPGRADE_BLOCK_MS;
+        return { planUpgradeRequired: true };
+      }
+      return null;
+    }
+    if (!res.ok) return null;
+
+    const json = await res.json();
+    const d = json?.data || json;
+    const rawStatus = String(d?.availability || d?.status || d?.currentStatus || '').trim();
+    if (!rawStatus) return null;
+
+    const upper = rawStatus.toUpperCase();
+    const status = upper.includes('AVL') || upper.includes('AVAILABLE')
+      ? 'AVL'
+      : upper.includes('RAC')
+      ? 'RAC'
+      : 'WL';
+    const numMatch = rawStatus.match(/(\d+)/);
+    const seatsLeft = status === 'AVL' && numMatch ? Number(numMatch[1]) : 0;
+    const tone = status === 'AVL' ? 'available' : status === 'RAC' ? 'rac' : 'waitlist';
+
+    const result = {
+      source: 'live_api',
+      status,
+      label: rawStatus,
+      seatsLeft,
+      confirmProbability: Number(d?.confirmProbability || (status === 'AVL' ? 99 : status === 'RAC' ? 88 : 65)),
+      tone,
+    };
+    setCached(key, result, CACHE_TTL_SEATS_MS);
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 module.exports = {
   getRailApiConfig,
   fetchLiveTrainsBetweenStations,
   fetchLiveTrainStatus,
+  fetchLiveTrainFare,
+  fetchLiveSeatAvailability,
 };
