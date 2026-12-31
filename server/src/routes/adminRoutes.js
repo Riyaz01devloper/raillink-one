@@ -30,6 +30,18 @@ const ledgerQuerySchema = z.object({
   status: z.enum(['pending', 'settled', 'refunded']).optional(),
 });
 
+const auditQuerySchema = z.object({
+  action: z.string().trim().max(80).optional(),
+  search: z.string().trim().max(120).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+const delayBroadcastSchema = z.object({
+  railLegId: z.string().regex(objectIdRegex, 'Invalid rail leg ID'),
+  delayMinutes: z.coerce.number().int().min(15, 'Minimum delay is 15 minutes').max(360, 'Maximum delay is 360 minutes'),
+  reason: z.string().trim().max(200).optional(),
+});
+
 router.use(authMiddleware, roleMiddleware('admin'));
 
 router.get('/partners', adminController.listPartners);
@@ -42,5 +54,8 @@ router.patch(
 );
 router.get('/ledger', validate(ledgerQuerySchema, 'query'), adminController.getLedger);
 router.get('/analytics', adminController.getAnalytics);
+router.get('/audit', validate(auditQuerySchema, 'query'), adminController.getAuditLogs);
+router.get('/delays/legs', adminController.listRailLegsForDelays);
+router.post('/delays/broadcast', validate(delayBroadcastSchema), adminController.broadcastDelay);
 
 module.exports = router;

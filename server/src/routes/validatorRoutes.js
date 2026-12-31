@@ -4,6 +4,10 @@ const validatorController = require('../controllers/validatorController');
 const authMiddleware = require('../middlewares/authMiddleware');
 const roleMiddleware = require('../middlewares/roleMiddleware');
 const validate = require('../middlewares/validate');
+const {
+  validatorLimiter,
+  validatorPinLimiter,
+} = require('../middlewares/rateLimiters');
 
 const router = express.Router();
 
@@ -26,6 +30,8 @@ router.post(
   '/verify',
   authMiddleware,
   roleMiddleware('admin', 'partner'),
+  validatorLimiter,
+  validatorPinLimiter,
   validate(verifySchema),
   validatorController.verifyCheckpoint
 );

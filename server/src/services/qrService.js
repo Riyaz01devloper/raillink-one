@@ -62,7 +62,7 @@ async function refreshQRToken({ itineraryId, legIds = [] }) {
         isRevoked: false,
       },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   return {
@@ -79,7 +79,7 @@ async function revokeQRToken(itineraryId, session = null) {
   return QRToken.findOneAndUpdate(
     { itineraryId },
     { $set: { isRevoked: true } },
-    { new: true, ...opts }
+    { returnDocument: 'after', ...opts }
   );
 }
 

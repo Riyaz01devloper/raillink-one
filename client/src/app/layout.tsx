@@ -4,6 +4,7 @@ import { AuthProvider } from '@/hooks/useAuth';
 import { ToastProvider } from '@/hooks/useToast';
 import { Navbar } from '@/components/Navbar';
 import { ToastContainer } from '@/components/Toast';
+import { ServiceWorkerRegister } from '@/components/ServiceWorkerRegister';
 
 export const metadata: Metadata = {
   title: 'RailLink One — Multi-Modal Rail Connector',
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Navbar />
             <main className="flex-1">{children}</main>
             <ToastContainer />
+            <ServiceWorkerRegister />
             <footer className="border-t border-slate-200 bg-white py-5 text-center text-xs text-slate-500">
               RailLink One v1.0 · B2B Multi-Modal MaaS Platform
             </footer>

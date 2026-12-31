@@ -1,7 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
-import { QrCode, KeyRound, CheckCircle2, XCircle, ShieldCheck } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  QrCode,
+  KeyRound,
+  CheckCircle2,
+  XCircle,
+  ShieldCheck,
+  Camera,
+  CameraOff,
+} from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/auth';
 import { useToast } from '@/hooks/useToast';
@@ -18,50 +26,129 @@ export default function ValidatorPage() {
   const [errorInfo, setErrorInfo] = useState<{ status?: number; code?: string; message: string } | null>(null);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
 
+  const [scanning, setScanning] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const stopCamera = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setScanning(false);
+  }, []);
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, [stopCamera]);
+
+  const executeVerify = useCallback(
+    async (payload: { qrToken: string | null; backupPin: string | null }) => {
+      setLoading(true);
+      setResult(null);
+      setErrorInfo(null);
+      setLatencyMs(null);
+      const start = performance.now();
+
+      try {
+        const data = await api.verifyCheckpoint({
+          checkpointType,
+          qrToken: payload.qrToken,
+          backupPin: payload.backupPin,
+        });
+        setLatencyMs(Math.round(performance.now() - start));
+        setResult(data);
+      } catch (err: any) {
+        setLatencyMs(Math.round(performance.now() - start));
+        const message =
+          err.message || 'Something went wrong on our end. Please try again in a moment.';
+        setErrorInfo({ status: err.status, code: err.code, message });
+        if (err.code === 'NETWORK_ERROR') {
+          showToast(message, 'error', {
+            label: 'Retry',
+            onClick: () => executeVerify(payload),
+          });
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [checkpointType, showToast]
+  );
+
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-    setResult(null);
-    setErrorInfo(null);
-    setLatencyMs(null);
-    const start = performance.now();
+    await executeVerify({
+      qrToken: mode === 'qr' ? qrToken.trim() : null,
+      backupPin: mode === 'pin' ? backupPin.trim() : null,
+    });
+  };
+
+  const startCamera = async () => {
+    if (typeof window === 'undefined' || !('BarcodeDetector' in window)) {
+      showToast(
+        'Camera QR scanning is not supported in this browser. Please use Chrome/Edge on mobile, paste the JWT, or use the 6-digit PIN.',
+        'info'
+      );
+      return;
+    }
 
     try {
-      const data = await api.verifyCheckpoint({
-        checkpointType,
-        qrToken: mode === 'qr' ? qrToken.trim() : null,
-        backupPin: mode === 'pin' ? backupPin.trim() : null,
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
       });
-      setLatencyMs(Math.round(performance.now() - start));
-      setResult(data);
-    } catch (err: any) {
-      setLatencyMs(Math.round(performance.now() - start));
-      const message = err.message || 'Something went wrong on our end. Please try again in a moment.';
-      setErrorInfo({
-        status: err.status,
-        code: err.code,
-        message,
-      });
-      if (err.code === 'NETWORK_ERROR') {
-        showToast(message, 'error', {
-          label: 'Retry',
-          onClick: () => {
-            const fakeEvent = { preventDefault: () => {} } as React.FormEvent;
-            handleVerify(fakeEvent);
-          },
-        });
-      }
-    } finally {
-      setLoading(false);
+      streamRef.current = stream;
+      setScanning(true);
+
+      window.setTimeout(async () => {
+        if (!videoRef.current) return;
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+
+        const DetectorCtor = (window as any).BarcodeDetector;
+        const detector = new DetectorCtor({ formats: ['qr_code'] });
+
+        const detectFrame = async () => {
+          if (!videoRef.current || !streamRef.current) return;
+          try {
+            const codes = await detector.detect(videoRef.current);
+            if (codes.length > 0 && codes[0].rawValue) {
+              const scannedValue = String(codes[0].rawValue).trim();
+              setQrToken(scannedValue);
+              stopCamera();
+              showToast('QR code scanned! Verifying access...', 'success');
+              await executeVerify({ qrToken: scannedValue, backupPin: null });
+              return;
+            }
+          } catch {
+            // Keep scanning next frame
+          }
+          rafRef.current = requestAnimationFrame(detectFrame);
+        };
+
+        rafRef.current = requestAnimationFrame(detectFrame);
+      }, 100);
+    } catch {
+      stopCamera();
+      showToast(
+        'Could not access the camera. Please allow camera permission or paste the QR JWT manually.',
+        'error'
+      );
     }
   };
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Checkpoint QR & Backup PIN Validator</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Checkpoint QR &amp; Backup PIN Validator</h1>
         <p className="text-sm text-slate-600">
-          Verify dynamic 15m JWT QR payloads or offline 6-digit backup PINs (target ≤ 500 ms).
+          Scan with your device camera, paste a 15m QR JWT, or enter a 6-digit backup PIN (target
+          &le; 500 ms).
         </p>
       </div>
 
@@ -80,7 +167,10 @@ export default function ValidatorPage() {
             </button>
             <button
               type="button"
-              onClick={() => setMode('pin')}
+              onClick={() => {
+                stopCamera();
+                setMode('pin');
+              }}
               className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-semibold ${
                 mode === 'pin' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
               }`}
@@ -108,16 +198,44 @@ export default function ValidatorPage() {
             </div>
 
             {mode === 'qr' ? (
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase text-slate-600">
-                  Signed QR JWT Payload
-                </label>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold uppercase text-slate-600">
+                    Signed QR JWT Payload
+                  </label>
+                  <button
+                    type="button"
+                    onClick={scanning ? stopCamera : startCamera}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                      scanning
+                        ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                        : 'bg-teal-50 text-teal-800 hover:bg-teal-100'
+                    }`}
+                  >
+                    {scanning ? (
+                      <>
+                        <CameraOff className="h-3.5 w-3.5" /> Stop Camera
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="h-3.5 w-3.5" /> Scan with Camera
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {scanning && (
+                  <div className="overflow-hidden rounded-xl border-2 border-teal-500 bg-slate-900">
+                    <video ref={videoRef} playsInline muted className="h-56 w-full object-cover" />
+                  </div>
+                )}
+
                 <textarea
                   required
                   rows={4}
                   value={qrToken}
                   onChange={(e) => setQrToken(e.target.value)}
-                  placeholder="Paste QR JWT copied from /pass/[id]"
+                  placeholder="Scan with camera above or paste QR JWT copied from /pass/[id]"
                   className="w-full rounded-lg border border-slate-300 p-3 font-mono text-xs outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
                 />
               </div>

@@ -4,10 +4,13 @@ const jwt = require('jsonwebtoken');
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 process.env.NODE_ENV = 'test';
+process.env.ALLOW_FAILURE_SIMULATION = 'true';
 
+const bcrypt = require('bcryptjs');
 const app = require('../src/app');
 const { connectDB, disconnectDB } = require('../src/config/db');
 const User = require('../src/models/User');
+const RefreshToken = require('../src/models/RefreshToken');
 const Partner = require('../src/models/Partner');
 const Itinerary = require('../src/models/Itinerary');
 const ItineraryLeg = require('../src/models/ItineraryLeg');
@@ -38,7 +41,8 @@ async function runQA() {
   const req = async (route, options = {}) => {
     const res = await fetch(`${baseUrl}${route}`, options);
     const json = await res.json().catch(() => ({}));
-    return { status: res.status, json };
+    const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+    return { status: res.status, json, setCookies, headers: res.headers };
   };
 
   const jsonHeaders = (token, extra = {}) => ({
@@ -49,6 +53,7 @@ async function runQA() {
 
   // Track created test artifacts for clean teardown
   const createdItineraryIds = [];
+  const createdUserIds = [];
   let suspendedEvPartnerId = null;
 
   try {
@@ -309,6 +314,13 @@ async function runQA() {
       const evResults = searchRes.json.data.addons.evCabOptions || [];
       const foundSuspended = evResults.some((opt) => opt.partnerId === evPartner._id);
       assert.strictEqual(foundSuspended, false, 'Suspended EV partner still returned in search');
+      // Restore immediately so subsequent QA tests can book with active EV cab partner
+      await req(`/admin/partners/${evPartner._id}/status`, {
+        method: 'PATCH',
+        headers: jsonHeaders(adminAuth.token),
+        body: JSON.stringify({ status: 'active' }),
+      });
+      suspendedEvPartnerId = null;
       return 'Excluded from /trips/search immediately';
     });
 
@@ -333,10 +345,179 @@ async function runQA() {
       assert.strictEqual(hydrated.qrToken.signedPayload, primaryQR.signedPayload);
       return `Hydrated PIN ${hydrated.itinerary.backupPin} & QR payload`;
     });
+
+    // QA-11: Strict partnerId scoping -> operator assigned to EV cab gets 403 on rail/metro
+    await runCase('QA-11', 'Scoped partner user gets 403 validating another partner leg', async () => {
+      const scopedEmail = `scoped-ev-${Date.now()}@example.test`;
+      const scopedUser = await User.create({
+        name: 'Scoped EV Operator',
+        email: scopedEmail,
+        passwordHash: await bcrypt.hash('Scoped@1234', 10),
+        role: 'partner',
+        partnerId: evPartner._id,
+      });
+      createdUserIds.push(scopedUser._id);
+      const scopedAuth = await login(scopedEmail, 'Scoped@1234');
+
+      // metro leg on primaryItinerary is unvalidated and belongs to metroPartner (not evPartner)
+      const denyRes = await req('/validator/verify', {
+        method: 'POST',
+        headers: jsonHeaders(scopedAuth.token),
+        body: JSON.stringify({
+          qrToken: primaryQR.signedPayload,
+          checkpointType: 'metro',
+        }),
+      });
+      assert.strictEqual(denyRes.status, 403, `Expected 403, got ${denyRes.status}`);
+      assert.strictEqual(denyRes.json.code, 'PARTNER_SCOPE_FORBIDDEN');
+      return 'Cross-partner scan blocked (403 PARTNER_SCOPE_FORBIDDEN)';
+    });
+
+    // QA-12: 15m access token + HttpOnly refresh cookie rotation, reuse detection & logout
+    await runCase('QA-12', '15m access JWT + refresh rotation, reuse detection & logout', async () => {
+      const loginRes = await req('/auth/login', {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify({ email: 'traveler@raillink.one', password: 'Traveler@1234' }),
+      });
+      assert.strictEqual(loginRes.status, 200);
+      assert.strictEqual(loginRes.json.data.expiresIn, 900, 'Expected 15m (900s) access token TTL');
+
+      const decoded = jwt.verify(loginRes.json.data.token, process.env.JWT_SECRET, {
+        algorithms: ['HS256'],
+      });
+      assert(decoded.exp - decoded.iat === 900, `Expected 900s JWT exp-iat, got ${decoded.exp - decoded.iat}`);
+
+      const rawCookie1 = loginRes.setCookies.find((c) => c.startsWith('raillink_refresh='));
+      assert(rawCookie1 && /HttpOnly/i.test(rawCookie1), 'Missing HttpOnly refresh cookie');
+      const cookiePair1 = rawCookie1.split(';')[0];
+
+      // Rotate once -> gets cookiePair2
+      const rotRes = await req('/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookiePair1 },
+      });
+      assert.strictEqual(rotRes.status, 200, `Refresh failed: ${JSON.stringify(rotRes.json)}`);
+      const rawCookie2 = rotRes.setCookies.find((c) => c.startsWith('raillink_refresh='));
+      assert(rawCookie2, 'Missing rotated refresh cookie');
+      const cookiePair2 = rawCookie2.split(';')[0];
+
+      // Replay old cookiePair1 -> triggers reuse detection (401 REFRESH_REUSED) & revokes cookiePair2
+      const reuseRes = await req('/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookiePair1 },
+      });
+      assert.strictEqual(reuseRes.status, 401);
+      assert.strictEqual(reuseRes.json.code, 'REFRESH_REUSED');
+
+      // Now cookiePair2 must ALSO be revoked!
+      const afterReuse = await req('/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookiePair2 },
+      });
+      assert.strictEqual(afterReuse.status, 401);
+
+      // Logout clears & revokes fresh cookie
+      const login2 = await req('/auth/login', {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify({ email: 'traveler@raillink.one', password: 'Traveler@1234' }),
+      });
+      const cookiePair3 = login2.setCookies.find((c) => c.startsWith('raillink_refresh=')).split(';')[0];
+      const logoutRes = await req('/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookiePair3 },
+      });
+      assert.strictEqual(logoutRes.status, 200);
+      const afterLogout = await req('/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookiePair3 },
+      });
+      assert.strictEqual(afterLogout.status, 401);
+      return '15m TTL, HttpOnly cookie, rotation, reuse wipe & logout OK';
+    });
+
+    // QA-13: Simulator header ignored unless ALLOW_FAILURE_SIMULATION==='true'
+    await runCase('QA-13', 'Failure simulator header disabled when ALLOW_FAILURE_SIMULATION!=true', async () => {
+      process.env.ALLOW_FAILURE_SIMULATION = 'false';
+      const r = await req('/itineraries', {
+        method: 'POST',
+        headers: jsonHeaders(travelerAuth.token, { 'x-simulate-adapter-failure': 'locker' }),
+        body: JSON.stringify({
+          origin: 'NDLS',
+          destination: 'AGC',
+          travelDate: tomorrow,
+          legs: [
+            { partnerId: railPartner._id, type: 'rail', departureSlot: '06:30' },
+            { partnerId: lockerPartner._id, type: 'locker' },
+          ],
+        }),
+      });
+      process.env.ALLOW_FAILURE_SIMULATION = 'true';
+      assert.strictEqual(r.status, 201, `Header should be ignored, got ${r.status}`);
+      createdItineraryIds.push(r.json.data.itinerary._id);
+      return 'x-simulate-adapter-failure safely ignored';
+    });
+
+    // QA-14: Delay broadcast shifts rail leg and linked last-mile EV cab + writes AuditLog
+    await runCase('QA-14', 'Delay broadcast shifts rail & linked last-mile EV cab + AuditLog', async () => {
+      const bookRes = await req('/itineraries', {
+        method: 'POST',
+        headers: jsonHeaders(travelerAuth.token),
+        body: JSON.stringify({
+          origin: 'NDLS',
+          destination: 'AGC',
+          travelDate: tomorrow,
+          legs: [
+            { partnerId: railPartner._id, type: 'rail', departureSlot: '09:45' },
+            { partnerId: evPartner._id, type: 'ev_cab', direction: 'last_mile' },
+          ],
+        }),
+      });
+      assert.strictEqual(bookRes.status, 201);
+      const itin = bookRes.json.data.itinerary;
+      createdItineraryIds.push(itin._id);
+      const railLeg = bookRes.json.data.legs.find((l) => l.type === 'rail');
+      const cabLeg = bookRes.json.data.legs.find((l) => l.type === 'ev_cab');
+      const oldCabTime = new Date(cabLeg.scheduledTime).getTime();
+
+      const delayRes = await req('/admin/delays/broadcast', {
+        method: 'POST',
+        headers: jsonHeaders(adminAuth.token),
+        body: JSON.stringify({ railLegId: railLeg._id, delayMinutes: 30, reason: 'QA signal hold' }),
+      });
+      assert.strictEqual(delayRes.status, 200, `Delay failed: ${JSON.stringify(delayRes.json)}`);
+      assert.strictEqual(delayRes.json.data.railLeg.status, 'delayed');
+      assert.strictEqual(delayRes.json.data.shiftedLastMileCabCount, 1);
+
+      const updatedCab = await ItineraryLeg.findById(cabLeg._id).lean();
+      assert.strictEqual(updatedCab.status, 'delayed');
+      assert.strictEqual(new Date(updatedCab.scheduledTime).getTime() - oldCabTime, 30 * 60 * 1000);
+      return 'Rail & linked EV cab shifted +30m, AuditLog written';
+    });
+
+    // QA-15: Audit log explorer enforces admin RBAC
+    await runCase('QA-15', 'GET /api/v1/admin/audit returns logs for admin, 403 for traveler', async () => {
+      const travDeny = await req('/admin/audit', { headers: jsonHeaders(travelerAuth.token) });
+      assert.strictEqual(travDeny.status, 403);
+
+      const okRes = await req('/admin/audit?action=TRAIN_DELAY_BROADCAST', {
+        headers: jsonHeaders(adminAuth.token),
+      });
+      assert.strictEqual(okRes.status, 200);
+      assert(Array.isArray(okRes.json.data.logs) && okRes.json.data.logs.length >= 1, 'Expected delay audit log');
+      return `${okRes.json.data.logs.length} filtered audit log(s) returned`;
+    });
   } finally {
-    // Restore suspended partner & remove temporary QA test itineraries
+    // Restore suspended partner & remove temporary QA test artifacts
     if (suspendedEvPartnerId) {
       await Partner.findByIdAndUpdate(suspendedEvPartnerId, { $set: { status: 'active' } });
+    }
+    if (createdUserIds.length > 0) {
+      await Promise.all([
+        RefreshToken.deleteMany({ userId: { $in: createdUserIds } }),
+        User.deleteMany({ _id: { $in: createdUserIds } }),
+      ]);
     }
     if (createdItineraryIds.length > 0) {
       await Promise.all([

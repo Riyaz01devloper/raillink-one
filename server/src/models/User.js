@@ -26,6 +26,11 @@ const userSchema = new mongoose.Schema(
       enum: ['traveler', 'partner', 'admin'],
       default: 'traveler',
     },
+    partnerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Partner',
+      default: null,
+    },
   },
   {
     collection: 'users',
@@ -40,6 +45,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     name: this.name,
     email: this.email,
     role: this.role,
+    partnerId: this.partnerId ? this.partnerId.toString() : null,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,
   };

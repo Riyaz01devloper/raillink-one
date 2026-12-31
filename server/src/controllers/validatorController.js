@@ -138,6 +138,32 @@ async function verifyCheckpoint(req, res, next) {
     }
 
     const now = new Date();
+
+    // Strict partnerId scoping: operator accounts assigned to a specific partner
+    // can validate ONLY legs belonging to that partner.
+    if (
+      req.user.role === 'partner' &&
+      req.user.partnerId &&
+      availableLeg.partnerId.toString() !== req.user.partnerId.toString()
+    ) {
+      await AuditLog.create({
+        actorId: req.user._id,
+        action: 'VALIDATION_SCOPE_DENIED',
+        targetId: availableLeg._id.toString(),
+        details: {
+          itineraryId: itinerary._id.toString(),
+          checkpointType,
+          userPartnerId: req.user.partnerId.toString(),
+          legPartnerId: availableLeg.partnerId.toString(),
+        },
+      });
+      throw new AppError(
+        403,
+        "You don't have permission to validate legs for this partner.",
+        'PARTNER_SCOPE_FORBIDDEN'
+      );
+    }
+
     availableLeg.status = 'validated';
     availableLeg.validatedAt = now;
     await availableLeg.save();

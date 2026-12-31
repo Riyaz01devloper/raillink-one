@@ -10,6 +10,7 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
+  partnerId?: string | null;
   createdAt?: string;
 }
 
@@ -154,4 +155,36 @@ export interface ValidationResponse {
   action: 'BOARD_TRAIN' | 'START_EV_CAB' | 'ALLOW_METRO_ENTRY' | 'UNLOCK_LOCKER';
   metadata: Record<string, any>;
   validatedAt: string;
+}
+
+export interface AuditLogEntry {
+  _id: string;
+  actorId?: { _id: string; name: string; email: string; role: UserRole } | null;
+  action: string;
+  targetId: string;
+  details: Record<string, any>;
+  createdAt: string;
+}
+
+export interface DelayRailLegItem {
+  _id: string;
+  title: string;
+  scheduledTime: string;
+  status: LegStatus;
+  metadata: Record<string, any>;
+  itineraryId?: {
+    _id: string;
+    origin: string;
+    destination: string;
+    travelDate: string;
+    status: ItineraryStatus;
+    backupPin: string;
+  } | null;
+  partnerId?: { _id: string; name: string } | null;
+  linkedLastMileCabs: Array<{
+    _id: string;
+    title: string;
+    scheduledTime: string;
+    status: LegStatus;
+  }>;
 }

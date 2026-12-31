@@ -50,7 +50,7 @@ async function updatePartnerStatus(req, res, next) {
     const partner = await Partner.findByIdAndUpdate(
       req.params.id,
       { $set: { status: req.body.status } },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!partner) {
@@ -227,10 +227,178 @@ async function getAnalytics(req, res, next) {
   }
 }
 
+async function getAuditLogs(req, res, next) {
+  try {
+    const { action, search, limit = 50 } = req.query;
+    const match = {};
+
+    if (action) {
+      match.action = String(action).trim();
+    }
+    if (search) {
+      const escaped = String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      match.$or = [
+        { targetId: new RegExp(escaped, 'i') },
+        { action: new RegExp(escaped, 'i') },
+      ];
+    }
+
+    const cappedLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+    const logs = await AuditLog.find(match)
+      .sort({ createdAt: -1 })
+      .limit(cappedLimit)
+      .populate('actorId', 'name email role')
+      .lean();
+
+    const actions = await AuditLog.distinct('action');
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        logs,
+        actions: actions.sort(),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function listRailLegsForDelays(req, res, next) {
+  try {
+    const railLegs = await ItineraryLeg.find({
+      type: 'rail',
+      status: { $in: ['confirmed', 'delayed'] },
+    })
+      .sort({ scheduledTime: 1 })
+      .populate('itineraryId', 'origin destination travelDate status backupPin')
+      .populate('partnerId', 'name')
+      .lean();
+
+    const itineraryIds = railLegs
+      .map((l) => (l.itineraryId ? l.itineraryId._id : null))
+      .filter(Boolean);
+
+    const linkedEvCabs = await ItineraryLeg.find({
+      itineraryId: { $in: itineraryIds },
+      type: 'ev_cab',
+      status: { $in: ['confirmed', 'delayed'] },
+      'metadata.direction': 'last_mile',
+    })
+      .select('itineraryId title scheduledTime status')
+      .lean();
+
+    const cabMap = new Map();
+    for (const cab of linkedEvCabs) {
+      const key = cab.itineraryId.toString();
+      if (!cabMap.has(key)) cabMap.set(key, []);
+      cabMap.get(key).push(cab);
+    }
+
+    const items = railLegs.map((leg) => ({
+      ...leg,
+      linkedLastMileCabs: leg.itineraryId ? cabMap.get(leg.itineraryId._id.toString()) || [] : [],
+    }));
+
+    return res.status(200).json({
+      success: true,
+      data: { railLegs: items },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function broadcastDelay(req, res, next) {
+  try {
+    const { railLegId, delayMinutes, reason = 'Operational rail delay' } = req.body;
+    const railLeg = await ItineraryLeg.findById(railLegId);
+
+    if (!railLeg || railLeg.type !== 'rail') {
+      throw new AppError(404, "We couldn't find the selected rail leg.", 'NOT_FOUND');
+    }
+
+    if (railLeg.status === 'cancelled') {
+      throw new AppError(400, 'Cannot broadcast a delay for a cancelled rail leg.', 'LEG_CANCELLED');
+    }
+
+    const originalRailTime = railLeg.metadata?.originalScheduledTime
+      ? new Date(railLeg.metadata.originalScheduledTime)
+      : new Date(railLeg.scheduledTime);
+
+    const newRailTime = new Date(originalRailTime.getTime() + delayMinutes * 60 * 1000);
+    const now = new Date();
+
+    railLeg.status = 'delayed';
+    railLeg.scheduledTime = newRailTime;
+    railLeg.metadata = {
+      ...railLeg.metadata,
+      originalScheduledTime: originalRailTime.toISOString(),
+      delayMinutes,
+      delayReason: reason,
+      delayUpdatedAt: now.toISOString(),
+    };
+    await railLeg.save();
+
+    // Automatically shift any active last-mile EV cab legs tied to this itinerary
+    const linkedCabs = await ItineraryLeg.find({
+      itineraryId: railLeg.itineraryId,
+      type: 'ev_cab',
+      status: { $in: ['confirmed', 'delayed'] },
+      'metadata.direction': 'last_mile',
+    });
+
+    const shiftedCabIds = [];
+    for (const cab of linkedCabs) {
+      const originalCabTime = cab.metadata?.originalScheduledTime
+        ? new Date(cab.metadata.originalScheduledTime)
+        : new Date(cab.scheduledTime);
+      cab.status = 'delayed';
+      cab.scheduledTime = new Date(originalCabTime.getTime() + delayMinutes * 60 * 1000);
+      cab.metadata = {
+        ...cab.metadata,
+        originalScheduledTime: originalCabTime.toISOString(),
+        delayMinutes,
+        delayReason: `Adjusted automatically for rail delay (+${delayMinutes}m)`,
+        delayUpdatedAt: now.toISOString(),
+      };
+      await cab.save();
+      shiftedCabIds.push(cab._id.toString());
+    }
+
+    await AuditLog.create({
+      actorId: req.user._id,
+      action: 'TRAIN_DELAY_BROADCAST',
+      targetId: railLeg._id.toString(),
+      details: {
+        itineraryId: railLeg.itineraryId.toString(),
+        delayMinutes,
+        reason,
+        shiftedLastMileCabCount: shiftedCabIds.length,
+        shiftedCabIds,
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        railLeg,
+        shiftedLastMileCabCount: shiftedCabIds.length,
+        shiftedCabIds,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   listPartners,
   createPartner,
   updatePartnerStatus,
   getLedger,
   getAnalytics,
+  getAuditLogs,
+  listRailLegsForDelays,
+  broadcastDelay,
 };

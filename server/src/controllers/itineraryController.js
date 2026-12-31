@@ -44,9 +44,11 @@ async function createItinerary(req, res, next) {
       throw new AppError(400, 'Every itinerary must include a core high-speed rail leg.', 'MISSING_RAIL_LEG');
     }
 
-    // Check test-only simulated failure flag (disabled in production)
+    // Failure simulation is strictly gated to automated QA test mode
     const simulatedFailType =
-      process.env.NODE_ENV !== 'production' && req.headers['x-simulate-adapter-failure']
+      process.env.NODE_ENV === 'test' &&
+      process.env.ALLOW_FAILURE_SIMULATION === 'true' &&
+      req.headers['x-simulate-adapter-failure']
         ? String(req.headers['x-simulate-adapter-failure']).trim().toLowerCase()
         : null;
 
@@ -426,7 +428,7 @@ async function cancelOptionalLeg(req, res, next) {
     const settlement = await SettlementEntry.findOneAndUpdate(
       { legId: leg._id },
       { $set: { status: 'refunded' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     await AuditLog.create({

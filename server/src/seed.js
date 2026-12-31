@@ -22,7 +22,7 @@ async function upsertUser({ name, email, password, role }) {
   return User.findOneAndUpdate(
     { email: email.toLowerCase() },
     { $set: { name, passwordHash, role } },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 }
 
@@ -30,7 +30,7 @@ async function upsertPartner({ name, type, stationCodes, commissionRate, status 
   return Partner.findOneAndUpdate(
     { name, type },
     { $set: { stationCodes, commissionRate, status } },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 }
 

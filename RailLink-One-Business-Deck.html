@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RailLink One — 12-Page Business Deck</title>
+<style>
+  :root {
+    --navy: #0f172a;
+    --navy-soft: #1e293b;
+    --teal: #0d9488;
+    --teal-bright: #14b8a6;
+    --teal-pale: #f0fdfa;
+    --teal-border: #99f6e4;
+    --slate-900: #0f172a;
+    --slate-700: #334155;
+    --slate-500: #64748b;
+    --slate-200: #e2e8f0;
+    --slate-100: #f1f5f9;
+    --slate-50: #f8fafc;
+    --emerald: #059669;
+    --emerald-bg: #ecfdf5;
+    --amber: #d97706;
+    --amber-bg: #fffbeb;
+    --sky: #0284c7;
+    --sky-bg: #f0f9ff;
+    --rose: #e11d48;
+    --rose-bg: #fff1f2;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0b1120;
+    color: var(--slate-900);
+    line-height: 1.45;
+  }
+
+  /* Toolbar for browser presentation mode */
+  .toolbar {
+    position: fixed;
+    top: 12px;
+    right: 16px;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(15, 23, 42, 0.92);
+    color: #fff;
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    backdrop-filter: blur(8px);
+    font-size: 12px;
+  }
+  .toolbar button {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .toolbar button:hover { background: var(--teal); }
+  .toolbar .pdf-btn { background: var(--teal); }
+  .toolbar .pdf-btn:hover { background: var(--teal-bright); color: var(--navy); }
+  .toolbar .counter { font-family: ui-monospace, Consolas, monospace; padding: 0 6px; color: #99f6e4; }
+
+  /* Deck container */
+  .deck {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    padding: 28px 16px 60px;
+  }
+
+  /* Exact 16:9 slide */
+  .slide {
+    width: 1280px;
+    height: 720px;
+    background: #ffffff;
+    border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 44px 56px 40px;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .slide.dark {
+    background: linear-gradient(135deg, #0f172a 0%, #0b2630 58%, #0f172a 100%);
+    color: #ffffff;
+  }
+  .slide.dark::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px);
+    background-size: 36px 36px;
+    pointer-events: none;
+  }
+
+  /* Top accent bar on light slides */
+  .slide:not(.dark)::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 6px;
+    background: linear-gradient(90deg, var(--navy) 0%, var(--teal) 60%, var(--teal-bright) 100%);
+  }
+
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--teal);
+    margin-bottom: 8px;
+    position: relative;
+  }
+  .dark .eyebrow { color: #5eead4; }
+
+  h1 { font-size: 54px; line-height: 1.08; letter-spacing: -0.025em; font-weight: 800; position: relative; }
+  h2 { font-size: 31px; line-height: 1.18; letter-spacing: -0.02em; font-weight: 800; color: var(--navy); margin-bottom: 6px; }
+  .dark h2 { color: #fff; }
+  .subtitle { font-size: 15px; color: var(--slate-500); margin-bottom: 22px; }
+  .dark .subtitle { color: #cbd5e1; }
+
+  .content { flex: 1; display: flex; flex-direction: column; justify-content: flex-start; position: relative; }
+
+  /* Footer */
+  .slide-footer {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--slate-200);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--slate-500);
+    position: relative;
+  }
+  .dark .slide-footer {
+    border-top-color: rgba(148, 163, 184, 0.22);
+    color: #94a3b8;
+  }
+  .brand-mark { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; color: var(--navy); }
+  .dark .brand-mark { color: #fff; }
+  .brand-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--teal-bright); display: inline-block; }
+
+  /* Grid helpers */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .grid-12 { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; }
+  .span-5 { grid-column: span 5; }
+  .span-7 { grid-column: span 7; }
+  .span-6 { grid-column: span 6; }
+  .span-8 { grid-column: span 8; }
+  .span-4 { grid-column: span 4; }
+
+  /* Cards */
+  .card {
+    background: var(--slate-50);
+    border: 1px solid var(--slate-200);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .card.white { background: #fff; }
+  .card.teal { background: var(--teal-pale); border-color: var(--teal-border); }
+  .card.navy { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .card.amber { background: var(--amber-bg); border-color: #fde68a; }
+  .card.sky { background: var(--sky-bg); border-color: #bae6fd; }
+  .card.rose { background: var(--rose-bg); border-color: #fecdd3; }
+  .card.emerald { background: var(--emerald-bg); border-color: #a7f3d0; }
+
+  .card h3 { font-size: 15px; font-weight: 700; margin-bottom: 6px; color: var(--navy); }
+  .card.navy h3 { color: #5eead4; }
+  .card p, .card li { font-size: 13px; color: var(--slate-700); line-height: 1.48; }
+  .card.navy p, .card.navy li { color: #cbd5e1; }
+  .card ul { padding-left: 16px; margin-top: 6px; }
+  .card li { margin-bottom: 4px; }
+
+  /* KPI blocks */
+  .kpi-num { font-size: 36px; font-weight: 800; letter-spacing: -0.02em; color: var(--navy); line-height: 1.1; }
+  .kpi-num.teal { color: var(--teal); }
+  .kpi-num.white { color: #5eead4; }
+  .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--slate-500); margin-top: 6px; }
+  .kpi-sub { font-size: 12px; color: var(--slate-500); margin-top: 4px; }
+
+  /* Badges */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+  .pill.teal { background: rgba(20, 184, 166, 0.16); color: #5eead4; border: 1px solid rgba(94, 234, 212, 0.35); }
+  .pill.light-teal { background: var(--teal-pale); color: #0f766e; border: 1px solid var(--teal-border); }
+  .pill.emerald { background: var(--emerald-bg); color: var(--emerald); border: 1px solid #a7f3d0; }
+  .pill.amber { background: var(--amber-bg); color: #92400e; border: 1px solid #fde68a; }
+  .pill.sky { background: var(--sky-bg); color: #075985; border: 1px solid #bae6fd; }
+  .pill.rose { background: var(--rose-bg); color: #9f1239; border: 1px solid #fecdd3; }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th {
+    background: var(--navy);
+    color: #fff;
+    text-align: left;
+    padding: 9px 12px;
+    font-weight: 700;
+    font-size: 11.5px;
+    letter-spacing: 0.03em;
+  }
+  th:first-child { border-radius: 8px 0 0 0; }
+  th:last-child { border-radius: 0 8px 0 0; }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--slate-200); color: var(--slate-700); vertical-align: top; }
+  tr:nth-child(even) td { background: var(--slate-50); }
+  tr.highlight td { background: var(--teal-pale); font-weight: 600; color: var(--navy); border-bottom: 1px solid var(--teal-border); }
+  tr.total td { background: #e2e8f0; font-weight: 800; color: var(--navy); border-top: 2px solid var(--navy); }
+  .num { text-align: right; font-family: ui-monospace, Consolas, monospace; }
+
+  /* Flow Diagram */
+  .flow {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    margin: 14px 0 18px;
+  }
+  .flow-step {
+    flex: 1;
+    border-radius: 14px;
+    padding: 16px;
+    border: 1px solid var(--slate-200);
+    background: #fff;
+    position: relative;
+  }
+  .flow-arrow {
+    display: flex;
+    align-items: center;
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--teal);
+  }
+  .step-num {
+    width: 26px; height: 26px;
+    border-radius: 8px;
+    background: var(--navy);
+    color: #5eead4;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 800; margin-bottom: 8px;
+  }
+
+  /* Icon box */
+  .icon-box {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 800; margin-bottom: 10px;
+  }
+
+  /* Architecture Diagram */
+  .arch-layer {
+    border: 1px solid var(--slate-200);
+    border-radius: 12px;
+    padding: 12px 16px;
+    background: var(--slate-50);
+    margin-bottom: 10px;
+  }
+  .arch-title {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--teal);
+    margin-bottom: 8px;
+  }
+  .arch-boxes { display: flex; gap: 10px; }
+  .arch-box {
+    flex: 1;
+    background: #fff;
+    border: 1px solid var(--slate-200);
+    border-radius: 9px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+  .arch-box strong { display: block; color: var(--navy); margin-bottom: 2px; font-size: 12.5px; }
+  .arch-box span { color: var(--slate-500); font-size: 11px; }
+  .arch-arrow { text-align: center; color: var(--teal); font-size: 14px; font-weight: 800; margin: -4px 0 4px; }
+
+  /* Progress bar */
+  .bar-bg { width: 100%; height: 10px; background: var(--slate-200); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--teal), var(--teal-bright)); }
+
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
+
+  /* Print-to-PDF exact 12 landscape pages */
+  @page {
+    size: 13.333in 7.5in;
+    margin: 0;
+  }
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none !important; }
+    .deck { gap: 0; padding: 0; }
+    .slide {
+      width: 13.333in;
+      height: 7.5in;
+      border-radius: 0;
+      box-shadow: none;
+      margin: 0;
+    }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button id="prevBtn" title="Previous Slide (←)">← Prev</button>
+  <span class="counter" id="slideCounter">1 / 12</span>
+  <button id="nextBtn" title="Next Slide (→)">Next →</button>
+  <button class="pdf-btn" onclick="window.print()" title="Export 12-Page PDF">Save as PDF</button>
+</div>
+
+<div class="deck" id="deck">
+
+  <!-- SLIDE 1: COVER -->
+  <section class="slide dark">
+    <div style="display:flex; justify-content:space-between; align-items:center; position:relative; z-index:2;">
+      <span class="pill teal">B2B SaaS · Multi-Modal Transit Orchestration</span>
+      <span class="pill teal">MVP v1.0 Live · Dec 2026</span>
+    </div>
+
+    <div class="content" style="justify-content:center; z-index:2;">
+      <p class="eyebrow" style="font-size:13px; margin-bottom:14px;">Executive Business Deck</p>
+      <h1 style="font-size:66px; margin-bottom:18px;">
+        RailLink <span style="color:#14b8a6;">One</span>
+      </h1>
+      <p style="font-size:24px; color:#e2e8f0; max-width:860px; line-height:1.35; font-weight:400;">
+        White-Label B2B MaaS Platform Unifying <strong style="color:#5eead4;">High-Speed Rail</strong>,
+        <strong style="color:#5eead4;">EV Cabs</strong>, <strong style="color:#5eead4;">Metro Passes</strong> &amp;
+        <strong style="color:#5eead4;">Smart Luggage Lockers</strong> into One Checkout &amp; One Dynamic QR Pass.
+      </p>
+
+      <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:16px; margin-top:46px; max-width:960px;">
+        <div style="background:rgba(30,41,59,0.75); border:1px solid rgba(148,163,184,0.22); border-radius:12px; padding:14px 16px;">
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.08em;">Prepared By</div>
+          <div style="font-size:15px; font-weight:700; margin-top:4px;">Riyaz Malik</div>
+          <div style="font-size:11px; color:#5eead4;">Product Lead / Developer</div>
+        </div>
+        <div style="background:rgba(30,41,59,0.75); border:1px solid rgba(148,163,184,0.22); border-radius:12px; padding:14px 16px;">
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.08em;">Prepared For</div>
+          <div style="font-size:15px; font-weight:700; margin-top:4px;">Rajesh Kumar</div>
+          <div style="font-size:11px; color:#5eead4;">Project Sponsor / Reviewer</div>
+        </div>
+        <div style="background:rgba(30,41,59,0.75); border:1px solid rgba(148,163,184,0.22); border-radius:12px; padding:14px 16px;">
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.08em;">Business Model</div>
+          <div style="font-size:15px; font-weight:700; margin-top:4px;">B2B SaaS + Fee</div>
+          <div style="font-size:11px; color:#5eead4;">Asset-Light Orchestration</div>
+        </div>
+        <div style="background:rgba(30,41,59,0.75); border:1px solid rgba(148,163,184,0.22); border-radius:12px; padding:14px 16px;">
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.08em;">Live Demo</div>
+          <div style="font-size:13px; font-weight:700; margin-top:6px; color:#5eead4;">raillink-one.vercel.app</div>
+          <div style="font-size:11px; color:#94a3b8;">10/10 QA Passed</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · PRD v3.0</span>
+      <span>Slide 1 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: EXECUTIVE SUMMARY -->
+  <section class="slide">
+    <p class="eyebrow">01 · Executive Summary</p>
+    <h2>One software layer for door-to-door rail journeys</h2>
+    <p class="subtitle">Built for government transit authorities, railway boards, and metro corporations — with zero physical asset ownership.</p>
+
+    <div class="content">
+      <div class="grid-4" style="margin-bottom:22px;">
+        <div class="card teal">
+          <div class="kpi-num teal">4 → 1</div>
+          <div class="kpi-label">Apps Unified</div>
+          <div class="kpi-sub">Rail, EV Cab, Metro &amp; Locker in one checkout</div>
+        </div>
+        <div class="card emerald">
+          <div class="kpi-num" style="color:var(--emerald);">100%</div>
+          <div class="kpi-label">MVP v1.0 Complete</div>
+          <div class="kpi-sub">Deployed live on Vercel + Render + Atlas</div>
+        </div>
+        <div class="card sky">
+          <div class="kpi-num" style="color:var(--sky);">10/10</div>
+          <div class="kpi-label">Automated QA Passed</div>
+          <div class="kpi-sub">RBAC, rollback, expiry, replay &amp; offline</div>
+        </div>
+        <div class="card amber">
+          <div class="kpi-num" style="color:var(--amber);">13 ms</div>
+          <div class="kpi-label">Local Validator Latency</div>
+          <div class="kpi-sub">38× faster than the 500 ms turnstile SLA</div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="gap:22px;">
+        <div class="card white">
+          <h3>What RailLink One Is</h3>
+          <p style="margin-bottom:10px;">
+            An <strong>asset-light B2B SaaS orchestration layer</strong> licensed to transit authorities. It stitches together high-speed rail corridors with local EV fleets, feeder metros, and station luggage lockers under one checkout, one rotating JWT QR pass, and one GST-compliant settlement ledger.
+          </p>
+          <ul>
+            <li><strong>Single Atomic Checkout:</strong> All legs booked or rolled back together — zero orphaned tickets or ledger rows.</li>
+            <li><strong>Fraud-Proof &amp; Offline-Safe:</strong> 15-minute rotating QR JWT + single-use scan locks + 6-digit offline Backup PIN.</li>
+            <li><strong>Turnkey Governance:</strong> Instant partner onboarding/suspension, dynamic station routing &amp; live KPIs.</li>
+          </ul>
+        </div>
+        <div class="card navy">
+          <h3>Why This Model Wins</h3>
+          <p style="margin-bottom:10px;">
+            Earlier consumer MaaS platforms (such as <strong>Whim</strong>, which ceased operations in 2024) burned capital subsidizing flat-rate B2C travel passes.
+          </p>
+          <ul>
+            <li><strong>No B2C subsidy burn:</strong> Pay-per-trip modular bundling with transparent GST per leg.</li>
+            <li><strong>Predictable SaaS revenue:</strong> Annual corridor/station-tier licensing billed to transit authorities.</li>
+            <li><strong>Upside per booking:</strong> Configurable 2%–5% transaction facilitation fee tracked deterministically.</li>
+            <li><strong>Fast deployment:</strong> Adapter-based Node/Next/Mongo stack deploys in weeks, not multi-year tenders.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · Executive Summary</span>
+      <span>Slide 2 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: THE PROBLEM -->
+  <section class="slide">
+    <p class="eyebrow">02 · Problem Statement</p>
+    <h2>Intercity rail ends at the platform — friction starts there</h2>
+    <p class="subtitle">Both passengers and public transit agencies lose time, revenue, and trust across disconnected first/last-mile handoffs.</p>
+
+    <div class="content">
+      <div class="grid-2" style="gap:20px; margin-bottom:20px;">
+        <div class="card rose">
+          <div class="icon-box" style="background:#ffe4e6; color:var(--rose);">1</div>
+          <h3>Fragmented 3–4 App Traveler Experience</h3>
+          <p>Travelers juggle separate portals for rail PNR, EV cab ride-hailing, station locker kiosks, and metro tickets — separate logins, separate checkouts, and separate receipts on every trip.</p>
+        </div>
+        <div class="card amber">
+          <div class="icon-box" style="background:#fef3c7; color:var(--amber);">2</div>
+          <h3>Disconnected Transfer Windows</h3>
+          <p>When a high-speed train is delayed &gt;15 minutes, pre-booked EV cabs and locker windows do not adjust — causing missed rides, waiting penalties, and congested station drop zones.</p>
+        </div>
+        <div class="card sky">
+          <div class="icon-box" style="background:#e0f2fe; color:var(--sky);">3</div>
+          <h3>High Integration Overhead for Authorities</h3>
+          <p>Railway boards and metro corporations lack a modular SaaS engine to onboard regional EV fleets, metro networks, and locker banks under one settlement ledger and audit trail.</p>
+        </div>
+        <div class="card white">
+          <div class="icon-box" style="background:#f1f5f9; color:var(--navy);">4</div>
+          <h3>Dead Zones &amp; Legacy Gate Realities</h3>
+          <p>Underground metro concourses drop mobile signal, phone batteries die, and older turnstiles cannot parse multi-leg JWT payloads — breaking naive mobile-only ticketing apps.</p>
+        </div>
+      </div>
+
+      <div class="card navy" style="display:flex; justify-content:space-between; align-items:center; gap:28px; padding:18px 26px;">
+        <div>
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.12em; color:#5eead4; font-weight:700;">Core Market Opportunity</div>
+          <div style="font-size:18px; font-weight:700; margin-top:4px;">Transit agencies need a lightweight, B2B-licensed unification layer — not another consumer app competing with IRCTC.</div>
+        </div>
+        <span class="pill teal" style="white-space:nowrap;">White-Label Opportunity</span>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · Problem Statement</span>
+      <span>Slide 3 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: THE SOLUTION -->
+  <section class="slide">
+    <p class="eyebrow">03 · Solution &amp; End-to-End Journey</p>
+    <h2>Four legs, one checkout, one rotating QR pass</h2>
+    <p class="subtitle">Modular pay-per-trip bundling engineered for real-world transit constraints (signal drops, dead batteries &amp; legacy gates).</p>
+
+    <div class="content">
+      <div class="flow">
+        <div class="flow-step" style="border-top:4px solid var(--emerald);">
+          <span class="step-num">1</span>
+          <h3 style="font-size:14px; margin-bottom:4px;">First-Mile EV Cab</h3>
+          <p style="font-size:12px; color:var(--slate-700);">Pre-bundled pickup synced 40 min before train departure. Flexible partial cancel allowed.</p>
+          <div style="margin-top:10px;"><span class="pill emerald">5% GST · Cab PIN</span></div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step" style="border-top:4px solid var(--navy);">
+          <span class="step-num">2</span>
+          <h3 style="font-size:14px; margin-bottom:4px;">High-Speed Rail</h3>
+          <p style="font-size:12px; color:var(--slate-700);">Core anchor leg dynamically queried from active rail partners; links all transfer buffers.</p>
+          <div style="margin-top:10px;"><span class="pill light-teal">5% GST · Core PNR</span></div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step" style="border-top:4px solid var(--amber);">
+          <span class="step-num">3</span>
+          <h3 style="font-size:14px; margin-bottom:4px;">Smart Luggage Locker</h3>
+          <p style="font-size:12px; color:var(--slate-700);">Toggleable station storage pod (e.g. unit <span class="mono">B-12</span>) with independent partial refund support.</p>
+          <div style="margin-top:10px;"><span class="pill amber">18% GST · Locker PIN</span></div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step" style="border-top:4px solid var(--sky);">
+          <span class="step-num">4</span>
+          <h3 style="font-size:14px; margin-bottom:4px;">Last-Mile Metro / EV</h3>
+          <p style="font-size:12px; color:var(--slate-700);">Tax-exempt feeder metro pass or EV cab cached locally for underground signal drops.</p>
+          <div style="margin-top:10px;"><span class="pill sky">0% GST · Sub-QR</span></div>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:10px;">
+        <div class="card teal">
+          <h3>Atomic Single Checkout</h3>
+          <p>Server-side pricing recalculates base fares, GST, and partner commissions — client totals are ignored. MongoDB ACID transaction guarantees zero orphaned tokens or ledger entries.</p>
+        </div>
+        <div class="card white">
+          <h3>15m Dynamic QR + 6-Digit PIN</h3>
+          <p>Short-lived <span class="mono">QR_SECRET</span> JWT prevents screenshot sharing. Cached in <span class="mono">localStorage</span> alongside a unique 6-digit plain-text Backup PIN for offline or dead-battery entry.</p>
+        </div>
+        <div class="card white">
+          <h3>Legacy Turnstile Drawer</h3>
+          <p>Expandable per-leg drawer exposes fixed-format PNR, EV pickup PIN, metro entry code, and locker unit ID — compatible with older station scanners from day one.</p>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px; display:flex; align-items:center; justify-content:space-between; padding:14px 20px;">
+        <span style="font-size:13px; color:var(--slate-700);"><strong>Partial Cancellation Without Disruption:</strong> Cancelling an optional EV cab or locker flips only that leg to <span class="mono">refunded</span> in the ledger while Rail &amp; Metro stay active.</span>
+        <span class="pill light-teal">Live in MVP v1.0</span>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · Solution</span>
+      <span>Slide 4 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: TARGET CUSTOMERS & STAKEHOLDERS -->
+  <section class="slide">
+    <p class="eyebrow">04 · Target Customers &amp; Stakeholders</p>
+    <h2>Three RBAC-enforced personas power the ecosystem</h2>
+    <p class="subtitle">Clear separation of duties ensures strict data privacy, partner isolation, and government-grade governance.</p>
+
+    <div class="content">
+      <div class="grid-3" style="margin-bottom:20px;">
+        <div class="card navy" style="display:flex; flex-direction:column;">
+          <span class="pill teal" style="align-self:flex-start; margin-bottom:10px;">role: "admin"</span>
+          <h3 style="font-size:18px; color:#fff;">Transit Authorities</h3>
+          <p style="font-size:12px; color:#5eead4; margin-bottom:10px;">B2B SaaS Buyers — Railway Boards &amp; Metro Corps</p>
+          <ul>
+            <li>Onboard/suspend mobility partners &amp; allot stations dynamically.</li>
+            <li>Configure per-partner commission rates.</li>
+            <li>Monitor live MongoDB KPI aggregations (attachment rate, GBV, scans).</li>
+            <li>Reconcile itemized GST &amp; net partner payouts via Settlement Ledger.</li>
+          </ul>
+        </div>
+        <div class="card white" style="border-top:4px solid var(--amber);">
+          <span class="pill amber" style="margin-bottom:10px;">role: "partner"</span>
+          <h3 style="font-size:18px;">Ecosystem Partners</h3>
+          <p style="font-size:12px; color:var(--amber); margin-bottom:10px;">EV Fleets, Metro Networks &amp; Smart Locker Vendors</p>
+          <ul>
+            <li>Receive automated bundled bookings without building custom apps.</li>
+            <li>Verify checkpoints fast via QR JWT or 6-digit Backup PIN.</li>
+            <li>Get action codes: <span class="mono">START_EV_CAB</span>, <span class="mono">ALLOW_METRO_ENTRY</span>, <span class="mono">UNLOCK_LOCKER</span>.</li>
+            <li>Restricted from viewing other partners' financials or admin controls.</li>
+          </ul>
+        </div>
+        <div class="card white" style="border-top:4px solid var(--teal);">
+          <span class="pill light-teal" style="margin-bottom:10px;">role: "traveler"</span>
+          <h3 style="font-size:18px;">Intercity Travelers</h3>
+          <p style="font-size:12px; color:var(--teal); margin-bottom:10px;">Commuters, Business Travelers &amp; Tourists</p>
+          <ul>
+            <li>Search active corridors with dynamic station dropdowns.</li>
+            <li>Toggle EV cab, metro &amp; locker add-ons with live GST preview.</li>
+            <li>Carry one offline-cached QR pass + 6-digit Backup PIN.</li>
+            <li>Cancel optional legs independently; access GST-itemized receipts.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h3>Station Gate &amp; Security Staff</h3>
+          <p>Require sub-500 ms green/red verification feedback to keep peak-hour station queues moving.</p>
+        </div>
+        <div class="card">
+          <h3>Finance &amp; Tax Auditors</h3>
+          <p>Require deterministic GST splits (5% / 5% / 0% / 18%) and immutable <span class="mono">audit_logs</span> for compliance.</p>
+        </div>
+        <div class="card">
+          <h3>Hardware &amp; Turnstile Vendors</h3>
+          <p>Supported smoothly via per-leg legacy reference/sub-QR codes prior to firmware upgrades.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · Customers &amp; RBAC</span>
+      <span>Slide 5 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: COMPETITIVE POSITIONING -->
+  <section class="slide">
+    <p class="eyebrow">05 · Market &amp; Competitive Positioning</p>
+    <h2>Clear whitespace: intercity rail + locker + local transit SaaS</h2>
+    <p class="subtitle">Existing players are either intra-city only, single-city metro apps, siloed locker kiosks, or heavy multi-year enterprise builds.</p>
+
+    <div class="content">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:22%;">Platform / Benchmark</th>
+            <th style="width:12%;">Region</th>
+            <th style="width:30%;">Existing Capability</th>
+            <th style="width:36%;">Strategic Gap Filled by RailLink One</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>ONDC Mobility Network</strong><br/><span style="font-size:11px; color:var(--slate-500);">Namma Yatri, Tummoc, OneTicket</span></td>
+            <td>India</td>
+            <td>Open-network intra-city metro, bus, and auto/cab ticketing across major cities.</td>
+            <td>Intra-city focused; lacks bundled intercity high-speed rail + smart luggage lockers in one dynamic QR pass.</td>
+          </tr>
+          <tr>
+            <td><strong>Delhi Metro Sarthi</strong><br/><span style="font-size:11px; color:var(--slate-500);">Momentum 2.0</span></td>
+            <td>India</td>
+            <td>Metro QR ticketing, feeder bus, cab/auto partners, and rail links in one app.</td>
+            <td>Single-city metro-centric app; not a multi-tenant B2B SaaS licensable across national rail corridors.</td>
+          </tr>
+          <tr>
+            <td><strong>Durolt / SafeCloak</strong></td>
+            <td>India</td>
+            <td>Standalone QR/OTP smart luggage lockers deployed at railway stations.</td>
+            <td>Siloed kiosk booking flow; not embedded into an end-to-end rail + EV cab + metro atomic checkout.</td>
+          </tr>
+          <tr>
+            <td><strong>Siemens Mobility / Instant System</strong></td>
+            <td>Global</td>
+            <td>Enterprise white-label MaaS suites for national transit authorities.</td>
+            <td>Heavy, multi-year, high-capex deployments; RailLink One delivers a lighter, fast-to-deploy regional SaaS engine.</td>
+          </tr>
+          <tr>
+            <td><strong>Whim (MaaS Global)</strong><br/><span style="font-size:11px; color:var(--rose);">Cautionary case (2024)</span></td>
+            <td>Global</td>
+            <td>Flat-rate B2C subscription-based city MaaS app (ceased operations 2024).</td>
+            <td>Failed on subsidized B2C unit economics; RailLink One uses pay-per-trip bundling + annual B2B SaaS licensing.</td>
+          </tr>
+          <tr class="highlight">
+            <td><strong>RailLink One</strong> ★</td>
+            <td>India / Global</td>
+            <td>High-speed rail + EV cabs + metro + smart lockers in 1 atomic checkout &amp; 1 dynamic QR.</td>
+            <td>Asset-light, corridor-scalable B2B SaaS with offline Backup PIN, GST ledger &amp; sub-500 ms validation.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="grid-3" style="margin-top:18px;">
+        <div class="card teal">
+          <h3>Moat 1 · Orchestration Speed</h3>
+          <p>Isolated partner adapters allow onboarding a new EV fleet or locker bank in days without rewriting core UI or settlement logic.</p>
+        </div>
+        <div class="card teal">
+          <h3>Moat 2 · Audit &amp; Tax Ready</h3>
+          <p>Indian GST tiers (0% / 5% / 18%) and partner splits built natively into every checkout, refund, and ledger filter.</p>
+        </div>
+        <div class="card teal">
+          <h3>Moat 3 · Brownfield Compatible</h3>
+          <p>Works with existing station gates immediately via web validator tablets and per-leg legacy sub-QR reference codes.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · Competitive Positioning</span>
+      <span>Slide 6 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: BUSINESS MODEL & UNIT ECONOMICS -->
+  <section class="slide">
+    <p class="eyebrow">06 · Business Model &amp; Unit Economics</p>
+    <h2>Predictable B2B SaaS + deterministic per-trip fee upside</h2>
+    <p class="subtitle">Authoritative server-side math from <span class="mono">settlementService.js</span> ensures zero client price tampering and balanced GST accounting.</p>
+
+    <div class="content">
+      <div class="grid-2" style="margin-bottom:20px;">
+        <div class="card navy">
+          <h3>Stream 1 · Annual B2B SaaS Licensing</h3>
+          <p>Recurring annual subscription billed to government transit authorities, railway boards, and metro corporations on a <strong>corridor- or station-tier basis</strong>. Covers white-label PWA, Validator Console, Partner CRUD, Ledger &amp; KPIs.</p>
+        </div>
+        <div class="card teal">
+          <h3>Stream 2 · Transaction Facilitation Fee</h3>
+          <p>Transparent, partner-configurable commission on each completed leg: default <strong>2%</strong> on rail &amp; metro, <strong>5%</strong> on EV cabs &amp; smart lockers. Automatically switched to <span class="mono">refunded</span> on eligible partial cancellations.</p>
+        </div>
+      </div>
+
+      <h3 style="font-size:14px; font-weight:700; color:var(--navy); margin-bottom:8px;">Sample Live Bundled Booking Split (Corridor: NDLS → AGC, Seeded in Production Atlas)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Transit Leg Mode</th>
+            <th class="num">Base Fare</th>
+            <th class="num">GST Rate</th>
+            <th class="num">GST Amount</th>
+            <th class="num">Gross Charged</th>
+            <th class="num">Commission</th>
+            <th class="num">Platform Fee</th>
+            <th class="num">Net Partner Payout</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>High-Speed Rail</strong></td>
+            <td class="num">₹1,000.00</td>
+            <td class="num">5%</td>
+            <td class="num">₹50.00</td>
+            <td class="num">₹1,050.00</td>
+            <td class="num">2%</td>
+            <td class="num">₹20.00</td>
+            <td class="num">₹980.00</td>
+          </tr>
+          <tr>
+            <td><strong>First-Mile EV Cab</strong></td>
+            <td class="num">₹240.00</td>
+            <td class="num">5%</td>
+            <td class="num">₹12.00</td>
+            <td class="num">₹252.00</td>
+            <td class="num">5%</td>
+            <td class="num">₹12.00</td>
+            <td class="num">₹228.00</td>
+          </tr>
+          <tr>
+            <td><strong>Feeder Metro Pass</strong></td>
+            <td class="num">₹60.00</td>
+            <td class="num">0%</td>
+            <td class="num">₹0.00</td>
+            <td class="num">₹60.00</td>
+            <td class="num">2%</td>
+            <td class="num">₹1.20</td>
+            <td class="num">₹58.80</td>
+          </tr>
+          <tr>
+            <td><strong>Smart Luggage Locker</strong></td>
+            <td class="num">₹100.00</td>
+            <td class="num">18%</td>
+            <td class="num">₹18.00</td>
+            <td class="num">₹118.00</td>
+            <td class="num">5%</td>
+            <td class="num">₹5.00</td>
+            <td class="num">₹95.00</td>
+          </tr>
+          <tr class="total">
+            <td>Total Bundled Trip</td>
+            <td class="num">₹1,400.00</td>
+            <td class="num">—</td>
+            <td class="num">₹80.00</td>
+            <td class="num">₹1,480.00</td>
+            <td class="num">2.73% eff.</td>
+            <td class="num" style="color:var(--teal);">₹38.20</td>
+            <td class="num">₹1,361.80</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="grid-3" style="margin-top:16px;">
+        <div class="card white" style="padding:14px 16px;">
+          <div class="kpi-label" style="margin-top:0;">Illustrative Fee Revenue (10k trips/mo)</div>
+          <div style="font-size:22px; font-weight:800; color:var(--teal); margin-top:4px;">₹3.82 Lakh / mo</div>
+          <div class="kpi-sub">At ₹38.20 blended fee (excl. SaaS license)</div>
+        </div>
+        <div class="card white" style="padding:14px 16px;">
+          <div class="kpi-label" style="margin-top:0;">Illustrative Fee Revenue (100k trips/mo)</div>
+          <div style="font-size:22px; font-weight:800; color:var(--teal); margin-top:4px;">₹38.20 Lakh / mo</div>
+          <div class="kpi-sub">Multi-corridor scale across major hubs</div>
+        </div>
+        <div class="card white" style="padding:14px 16px;">
+          <div class="kpi-label" style="margin-top:0;">Financial Integrity Check</div>
+          <div style="font-size:22px; font-weight:800; color:var(--emerald); margin-top:4px;">100% Exact</div>
+          <div class="kpi-sub">Base ₹1,400 = Payout ₹1,361.80 + Fee ₹38.20</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · Business Model &amp; Unit Economics</span>
+      <span>Slide 7 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 8: LIVE MVP TRACTION & PROOF -->
+  <section class="slide">
+    <p class="eyebrow">07 · Live MVP v1.0 Verification &amp; Proof</p>
+    <h2>Built, deployed live, and passing 10/10 automated QA</h2>
+    <p class="subtitle">Every core PRD v3.0 requirement is live in the cloud with verified CORS, RBAC, atomic rollbacks, and MongoDB Atlas replica set.</p>
+
+    <div class="content">
+      <div class="grid-4" style="margin-bottom:14px;">
+        <div class="card emerald" style="padding:13px 16px;">
+          <div class="kpi-num" style="color:var(--emerald); font-size:30px;">10 / 10</div>
+          <div class="kpi-label">QA Matrix Passed</div>
+          <div class="kpi-sub">QA-01 through QA-10 automated</div>
+        </div>
+        <div class="card teal" style="padding:13px 16px;">
+          <div class="kpi-num teal" style="font-size:30px;">12</div>
+          <div class="kpi-label">Next.js App Routes</div>
+          <div class="kpi-sub">Zero TS / build warnings</div>
+        </div>
+        <div class="card sky" style="padding:13px 16px;">
+          <div class="kpi-num" style="color:var(--sky); font-size:30px;">16</div>
+          <div class="kpi-label">REST API Endpoints</div>
+          <div class="kpi-sub">Under <span class="mono">/api/v1</span> + Health</div>
+        </div>
+        <div class="card white" style="padding:13px 16px;">
+          <div class="kpi-num" style="font-size:30px;">7</div>
+          <div class="kpi-label">MongoDB Collections</div>
+          <div class="kpi-sub">Atlas 3-node Replica Set (Mumbai)</div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="gap:18px;">
+        <div>
+          <h3 style="font-size:12px; text-transform:uppercase; letter-spacing:0.06em; color:var(--slate-500); margin-bottom:6px;">Automated QA Results (<span class="mono">server/tests/qa.test.js</span>)</h3>
+          <table style="font-size:11px;">
+            <thead><tr><th style="width:15%; padding:6px 10px;">ID</th><th style="padding:6px 10px;">Scenario Verified</th><th style="width:17%; padding:6px 10px;">Status</th></tr></thead>
+            <tbody>
+              <tr><td class="mono" style="padding:4.5px 10px;">QA-01</td><td style="padding:4.5px 10px;">Traveler calling <span class="mono">/admin/ledger</span> → <span class="mono">403</span></td><td style="padding:4.5px 10px;"><span class="pill emerald" style="padding:2px 8px; font-size:10px;">PASS</span></td></tr>
+              <tr><td class="mono" style="padding:4.5px 10px;">QA-02</td><td style="padding:4.5px 10px;">Tampered client total ignored; server GST exact</td><td style="padding:4.5px 10px;"><span class="pill emerald" style="padding:2px 8px; font-size:10px;">PASS</span></td></tr>
+              <tr><td class="mono" style="padding:4.5px 10px;">QA-03</td><td style="padding:4.5px 10px;">Locker adapter failure → atomic rollback (0 orphans)</td><td style="padding:4.5px 10px;"><span class="pill emerald" style="padding:2px 8px; font-size:10px;">PASS</span></td></tr>
+              <tr><td class="mono" style="padding:4.5px 10px;">QA-04</td><td style="padding:4.5px 10px;">Expired QR → <span class="mono">401</span>; <span class="mono">/qr/refresh</span> rotates 15m JWT</td><td style="padding:4.5px 10px;"><span class="pill emerald" style="padding:2px 8px; font-size:10px;">PASS</span></td></tr>
+              <tr><td class="mono" style="padding:4.5px 10px;">QA-05</td><td style="padding:4.5px 10px;">Duplicate scan → <span class="mono">409 Conflict</span> + <span class="mono">AuditLog</span></td><td style="padding:4.5px 10px;"><span class="pill emerald" style="padding:2px 8px; font-size:10px;">PASS</span></td></tr>
+              <tr><td class="mono" style="padding:4.5px 10px;">QA-06</td><td style="padding:4.5px 10px;">6-digit <span class="mono">backupPin</span> verifies identically to QR</td><td style="padding:4.5px 10px;"><span class="pill emerald" style="padding:2px 8px; font-size:10px;">PASS</span></td></tr>
+              <tr><td class="mono" style="padding:4.5px 10px;">QA-07</td><td style="padding:4.5px 10px;">Partial locker cancel refunds ledger; rail active</td><td style="padding:4.5px 10px;"><span class="pill emerald" style="padding:2px 8px; font-size:10px;">PASS</span></td></tr>
+              <tr><td class="mono" style="padding:4.5px 10px;">QA-08</td><td style="padding:4.5px 10px;">Suspended EV partner excluded from <span class="mono">/trips/search</span></td><td style="padding:4.5px 10px;"><span class="pill emerald" style="padding:2px 8px; font-size:10px;">PASS</span></td></tr>
+              <tr><td class="mono" style="padding:4.5px 10px;">QA-09</td><td style="padding:4.5px 10px;"><span class="mono">useOfflinePass</span> hydrates pass + PIN offline</td><td style="padding:4.5px 10px;"><span class="pill emerald" style="padding:2px 8px; font-size:10px;">PASS</span></td></tr>
+              <tr><td class="mono" style="padding:4.5px 10px;">QA-10</td><td style="padding:4.5px 10px;"><span class="mono">/validator/verify</span> ≤ 500 ms (13 ms local)</td><td style="padding:4.5px 10px;"><span class="pill emerald" style="padding:2px 8px; font-size:10px;">PASS</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="card navy">
+            <h3>Live Cloud Deployment Endpoints</h3>
+            <p style="margin-bottom:8px;"><strong>Frontend PWA (Vercel):</strong><br/><span class="mono" style="color:#5eead4;">https://raillink-one.vercel.app</span></p>
+            <p style="margin-bottom:8px;"><strong>Backend API (Render):</strong><br/><span class="mono" style="color:#5eead4;">https://raillink-one.onrender.com/api/v1/health</span></p>
+            <p><strong>Database:</strong> MongoDB Atlas 8.0 · 3-Node Replica Set (<span class="mono">ap-south-1</span> Mumbai)</p>
+          </div>
+          <div class="card white">
+            <h3>Dynamic &amp; Zero-Hardcode Readiness</h3>
+            <ul>
+              <li>Trip Planner dropdowns (<span class="mono">GET /trips/stations</span>) derive corridors live from active rail partners in MongoDB.</li>
+              <li>Admin Partner UI supports dynamic station code chips — add any corridor with zero redeploy.</li>
+              <li>Plain-English error handling across all forms + actionable <em>Retry</em> and <em>Refresh QR</em> toasts.</li>
+              <li>Multi-tab browser auth sync eliminates stale role mismatches.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · MVP Verification</span>
+      <span>Slide 8 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 9: TECHNICAL ARCHITECTURE & SECURITY -->
+  <section class="slide">
+    <p class="eyebrow">08 · Technical Architecture &amp; Security</p>
+    <h2>Clean monorepo, isolated adapters &amp; dual-secret security</h2>
+    <p class="subtitle">Standardized on Next.js + Express.js + MongoDB so pilot mock adapters swap cleanly for government APIs with zero UI rewrite.</p>
+
+    <div class="content">
+      <div class="grid-12" style="gap:20px;">
+        <div class="span-7">
+          <div class="arch-layer">
+            <div class="arch-title">Presentation Layer · Vercel Edge CDN</div>
+            <div class="arch-boxes">
+              <div class="arch-box"><strong>Traveler PWA (Next.js 15)</strong><span>/planner · /pass/[id] · /trips · localStorage cache</span></div>
+              <div class="arch-box"><strong>Admin &amp; Validator SaaS</strong><span>/admin · /validator · /partners · /ledger</span></div>
+            </div>
+          </div>
+          <div class="arch-arrow">▼ HTTPS REST JSON (/api/v1) · Strict CORS Allowlist ▼</div>
+          <div class="arch-layer">
+            <div class="arch-title">API &amp; Security Layer · Render (Node.js + Express)</div>
+            <div class="arch-boxes">
+              <div class="arch-box"><strong>Security Middlewares</strong><span>Helmet · CORS 403 · 100kb limit · Zod</span></div>
+              <div class="arch-box"><strong>Core Services</strong><span>qrService (15m) · settlementService</span></div>
+              <div class="arch-box"><strong>Isolated Adapters</strong><span>rail · evCab · metro · locker</span></div>
+            </div>
+          </div>
+          <div class="arch-arrow">▼ TLS · Multi-Document ACID Transactions ▼</div>
+          <div class="arch-layer" style="margin-bottom:0;">
+            <div class="arch-title">Persistent Layer · MongoDB Atlas (3-Node Replica Set)</div>
+            <div class="arch-boxes">
+              <div class="arch-box"><strong>Identity &amp; Supply</strong><span>users · partners</span></div>
+              <div class="arch-box"><strong>Bookings &amp; QR</strong><span>itineraries · itinerary_legs · qr_tokens</span></div>
+              <div class="arch-box"><strong>Finance &amp; Compliance</strong><span>settlement_entries · audit_logs</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="span-5" style="display:flex; flex-direction:column; gap:12px;">
+          <div class="card white">
+            <h3>Dual-Secret JWT Isolation</h3>
+            <p>Session JWTs (<span class="mono">JWT_SECRET</span>, 24h) and dynamic QR tokens (<span class="mono">QR_SECRET</span>, 15m) use <strong>separate signing secrets</strong> and pinned <span class="mono">HS256</span> — a leaked QR can never impersonate a user session.</p>
+          </div>
+          <div class="card white">
+            <h3>Defense-in-Depth Controls</h3>
+            <ul>
+              <li><strong>Passwords:</strong> <span class="mono">bcrypt</span> (salt cost 10), never returned in API JSON.</li>
+              <li><strong>Validation:</strong> Strict Zod schemas + plain-English <span class="mono">fieldErrors</span>.</li>
+              <li><strong>Headers:</strong> Helmet (<span class="mono">HSTS</span>, <span class="mono">nosniff</span>, <span class="mono">SAMEORIGIN</span>, stripped <span class="mono">X-Powered-By</span>).</li>
+              <li><strong>CORS:</strong> Strict allowlist; disallowed origins rejected <span class="mono">403</span>.</li>
+              <li><strong>Secrets:</strong> Zero secrets in Git; verified clean bundle.</li>
+            </ul>
+          </div>
+          <div class="card teal">
+            <h3>Zero Vendor Lock-In</h3>
+            <p>Swapping mock adapters for IRCTC, ONDC, Uber/BluSmart, or smart locker REST APIs modifies only <span class="mono">server/src/services/adapters/</span>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · Architecture &amp; Security</span>
+      <span>Slide 9 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 10: OPERATIONAL RESILIENCE & RISK MITIGATION -->
+  <section class="slide">
+    <p class="eyebrow">09 · Operational Resilience &amp; Risk Controls</p>
+    <h2>Engineered for real-world transit edge cases</h2>
+    <p class="subtitle">Public transit fails in messy ways — RailLink One handles signal loss, dead phones, fraud attempts, and partner outages gracefully.</p>
+
+    <div class="content">
+      <div class="grid-3" style="gap:16px; margin-bottom:18px;">
+        <div class="card white" style="border-left:4px solid var(--sky);">
+          <span class="pill sky" style="margin-bottom:8px;">EC-01 · v1.1 Planned</span>
+          <h3>High-Speed Train Delays (&gt;15m)</h3>
+          <p>Delay Broadcast Console will flag delayed rail legs and automatically shift linked <span class="mono">last_mile_ev_cab</span> pickup windows on traveler timelines.</p>
+        </div>
+        <div class="card white" style="border-left:4px solid var(--teal);">
+          <span class="pill light-teal" style="margin-bottom:8px;">EC-02 · Live</span>
+          <h3>Underground Signal Drops</h3>
+          <p><span class="mono">useOfflinePass</span> caches the active pass, QR payload, and 6-digit Backup PIN in <span class="mono">localStorage</span> with a calm offline banner.</p>
+        </div>
+        <div class="card white" style="border-left:4px solid var(--amber);">
+          <span class="pill amber" style="margin-bottom:8px;">EC-03 · Live</span>
+          <h3>Dead Phone Battery</h3>
+          <p>Traveler reads their plain-text 6-digit <span class="mono">backupPin</span> aloud; gate staff verifies the matching leg identically via the Validator Console.</p>
+        </div>
+        <div class="card white" style="border-left:4px solid var(--rose);">
+          <span class="pill rose" style="margin-bottom:8px;">EC-04 · Live</span>
+          <h3>Screenshot Reuse Fraud</h3>
+          <p>15-minute rotating JWT QR combined with single-use <span class="mono">validatedAt</span> lock rejects replays with <span class="mono">409 Conflict</span> and logs to <span class="mono">audit_logs</span>.</p>
+        </div>
+        <div class="card white" style="border-left:4px solid var(--emerald);">
+          <span class="pill emerald" style="margin-bottom:8px;">EC-05 · Live</span>
+          <h3>Partial Add-On Cancellation</h3>
+          <p>Cancelling EV cab or locker updates only that leg (<span class="mono">cancelled</span> / <span class="mono">refunded</span>); core rail &amp; metro passes stay untouched and scannable.</p>
+        </div>
+        <div class="card white" style="border-left:4px solid var(--navy);">
+          <span class="pill light-teal" style="margin-bottom:8px;">EC-06 · Live</span>
+          <h3>Legacy Fixed-Barcode Gates</h3>
+          <p>Expandable per-leg drawer exposes isolated PNR, EV PIN, metro entry code, and locker unit ID compatible with older turnstiles.</p>
+        </div>
+      </div>
+
+      <div class="card navy" style="padding:16px 22px;">
+        <div class="grid-3" style="gap:24px;">
+          <div>
+            <div style="font-size:11px; color:#5eead4; font-weight:700; text-transform:uppercase; letter-spacing:0.08em;">Partner SLA Failure</div>
+            <div style="font-size:12.5px; color:#e2e8f0; margin-top:4px;">Instant admin suspension removes a partner from new searches while honoring existing bookings.</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:#5eead4; font-weight:700; text-transform:uppercase; letter-spacing:0.08em;">Checkout Failure</div>
+            <div style="font-size:12.5px; color:#e2e8f0; margin-top:4px;">All-or-nothing rollback shows: <em>“Nothing was charged — please try again.”</em></div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:#5eead4; font-weight:700; text-transform:uppercase; letter-spacing:0.08em;">Regulatory Changes</div>
+            <div style="font-size:12.5px; color:#e2e8f0; margin-top:4px;">GST and commission rates live in backend config &amp; partner records — easily updated per policy.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · Resilience &amp; Risk Mitigation</span>
+      <span>Slide 10 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 11: ROADMAP & KPI TARGETS -->
+  <section class="slide">
+    <p class="eyebrow">10 · Delivery Roadmap &amp; KPI Targets</p>
+    <h2>Clear path from MVP v1.0 to national B2B scale</h2>
+    <p class="subtitle">Phased rollout de-risks government integration timelines while proving commercial bundling demand early.</p>
+
+    <div class="content">
+      <div class="grid-3" style="margin-bottom:22px;">
+        <div class="card emerald">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span class="pill emerald">COMPLETE · 100%</span>
+            <span class="mono" style="color:var(--emerald); font-weight:700;">Phase 1</span>
+          </div>
+          <h3>MVP v1.0 (Weeks 1–6)</h3>
+          <ul>
+            <li>Monorepo, 7 Mongoose models &amp; seed data</li>
+            <li>Auth, RBAC, dual-secret JWT &amp; Zod errors</li>
+            <li>Dynamic stations, bundle builder &amp; atomic checkout</li>
+            <li>15m QR pass, offline cache, Backup PIN &amp; partial cancel</li>
+            <li>Admin KPIs, Partner CRUD, Ledger &amp; Validator</li>
+            <li>Deployed live (Vercel + Render + Atlas) · 10/10 QA</li>
+          </ul>
+        </div>
+        <div class="card sky">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span class="pill sky">NEXT · 8–12 Weeks</span>
+            <span class="mono" style="color:var(--sky); font-weight:700;">Phase 2</span>
+          </div>
+          <h3>Corridor Pilot v1.1</h3>
+          <ul>
+            <li>Live REST/webhook adapters (1 rail, 1 EV, 1 metro, 1 locker)</li>
+            <li>Razorpay/UPI gateway, escrow &amp; automated payouts</li>
+            <li>Delay Broadcast Console (<span class="mono">/admin/delays</span>)</li>
+            <li>Audit Log Explorer UI (<span class="mono">/admin/audit</span>) &amp; CSV export</li>
+            <li>Refresh cookies, Redis rate limiting, MFA &amp; dep upgrades</li>
+            <li>Service Worker offline reload + camera QR scanner</li>
+          </ul>
+        </div>
+        <div class="card white">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span class="pill light-teal">SCALE · 6+ Months</span>
+            <span class="mono" style="color:var(--teal); font-weight:700;">Phase 3</span>
+          </div>
+          <h3>National B2B SaaS (v2.0+)</h3>
+          <ul>
+            <li>Multi-tenant white-label theming per transit authority</li>
+            <li>Regional Indian language localization (i18n)</li>
+            <li>Physical turnstile &amp; smart locker hardware SDKs</li>
+            <li>GST invoice PDF engine with HSN/SAC &amp; GSTIN</li>
+            <li>Cross-corridor analytics &amp; SLA monitoring suite</li>
+            <li>SOC 2 / external pen-test &amp; high-availability deploy</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3 style="font-size:13px; text-transform:uppercase; letter-spacing:0.06em; color:var(--slate-500); margin-bottom:8px;">Pilot Success KPIs (PRD v3.0 Benchmarks)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>KPI / Metric</th>
+            <th style="width:16%;">MVP / Pilot Target</th>
+            <th style="width:22%;">Current Status</th>
+            <th>Business Impact</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Bundle Attachment Rate</strong></td>
+            <td class="mono">≥ 35%</td>
+            <td>Tracked live in <span class="mono">/admin</span></td>
+            <td>Proves commuter demand for bundled rail + first/last-mile trips.</td>
+          </tr>
+          <tr>
+            <td><strong>QR / PIN Validation Success</strong></td>
+            <td class="mono">≥ 99.5%</td>
+            <td>100% in QA-01..QA-10</td>
+            <td>Validates gate reliability across rail, EV cab, metro &amp; locker modes.</td>
+          </tr>
+          <tr>
+            <td><strong>Checkout Completion Rate</strong></td>
+            <td class="mono">≥ 70%</td>
+            <td>Single-page atomic UX</td>
+            <td>Confirms unified checkout reduces drop-off vs. 3–4 separate apps.</td>
+          </tr>
+          <tr>
+            <td><strong>Validator API Latency</strong></td>
+            <td class="mono">≤ 500 ms</td>
+            <td><strong>13 ms local</strong> (~914 ms free cloud*)</td>
+            <td>Prevents peak-hour station queues (*fix via Singapore paid instance).</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · Roadmap &amp; KPIs</span>
+      <span>Slide 11 of 12</span>
+    </div>
+  </section>
+
+  <!-- SLIDE 12: PRODUCTION READINESS, ASK & NEXT STEPS -->
+  <section class="slide dark">
+    <div style="position:relative; z-index:2;">
+      <p class="eyebrow">11 · Status, Production Backlog &amp; Leadership Ask</p>
+      <h2>Ready for pilot sign-off &amp; production hardening sprint</h2>
+      <p class="subtitle">MVP v1.0 is live and verified — clear owners and priorities for the final ~25% to production readiness.</p>
+    </div>
+
+    <div class="content" style="z-index:2; gap:18px;">
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:18px;">
+        <div style="background:rgba(30,41,59,0.82); border:1px solid rgba(148,163,184,0.22); border-radius:14px; padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:700;">
+            <span>MVP v1.0 (PRD Scope)</span><span style="color:#5eead4;">100%</span>
+          </div>
+          <div class="bar-bg" style="background:rgba(148,163,184,0.25);"><div class="bar-fill" style="width:100%;"></div></div>
+
+          <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:700; margin-top:16px;">
+            <span>Full Production-Ready SaaS</span><span style="color:#5eead4;">~75%</span>
+          </div>
+          <div class="bar-bg" style="background:rgba(148,163,184,0.25);"><div class="bar-fill" style="width:75%;"></div></div>
+
+          <div style="margin-top:18px; font-size:12px; color:#cbd5e1; line-height:1.6;">
+            <strong style="color:#fff;">Remaining 25% Team Split:</strong><br/>
+            • <strong>Backend Lead:</strong> HttpOnly refresh cookies, Redis rate limit, <span class="mono">partnerId</span> scoping, <span class="mono">mongoose@9</span> / <span class="mono">zod@4</span> upgrades.<br/>
+            • <strong>DevOps:</strong> Singapore/Mumbai API hosting (≤500 ms SLA), CI/CD, Sentry &amp; uptime alerts.<br/>
+            • <strong>Full-Stack:</strong> <span class="mono">/admin/delays</span>, <span class="mono">/admin/audit</span>, SW cache, camera QR scanner, <span class="mono">next@16</span>.<br/>
+            • <strong>QA / Compliance:</strong> Playwright E2E, k6 load tests, GST PDF invoice &amp; pen-test.
+          </div>
+        </div>
+
+        <div style="background:rgba(13,148,136,0.14); border:1px solid rgba(94,234,212,0.35); border-radius:14px; padding:18px 22px;">
+          <div style="font-size:11px; color:#5eead4; font-weight:800; text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px;">Decisions Requested / Next Steps</div>
+          <ol style="padding-left:18px; font-size:13.5px; color:#f1f5f9; line-height:1.75;">
+            <li><strong>Schedule Live Demo Walkthrough</strong> — Review all 3 roles (<span class="mono">traveler</span>, <span class="mono">partner</span>, <span class="mono">admin</span>) on the live cloud URL.</li>
+            <li><strong>Approve Production Hardening Sprint</strong> — Security upgrades, Singapore API tier &amp; CI/CD (~2 weeks).</li>
+            <li><strong>Select Pilot Corridor &amp; Sandbox Partners</strong> — Begin Phase 2 real API integration (rail, EV cab, metro, locker).</li>
+            <li><strong>Greenlight Payment Gateway &amp; Compliance</strong> — Razorpay/UPI sandbox + GST invoice legal sign-off.</li>
+          </ol>
+        </div>
+      </div>
+
+      <div style="background:rgba(15,23,42,0.85); border:1px solid rgba(148,163,184,0.28); border-radius:14px; padding:18px 24px; display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div style="font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.1em;">Try It Live Now</div>
+          <div style="font-size:19px; font-weight:800; color:#5eead4; margin-top:2px;">https://raillink-one.vercel.app</div>
+        </div>
+        <div style="display:flex; gap:20px; font-size:12px; color:#e2e8f0;">
+          <div><strong style="color:#5eead4;">Traveler</strong><br/><span class="mono">traveler@raillink.one</span><br/><span class="mono">Traveler@1234</span></div>
+          <div><strong style="color:#5eead4;">Partner</strong><br/><span class="mono">partner@raillink.one</span><br/><span class="mono">Partner@1234</span></div>
+          <div><strong style="color:#5eead4;">Admin</strong><br/><span class="mono">admin@raillink.one</span><br/><span class="mono">Admin@1234</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span class="brand-mark"><span class="brand-dot"></span> RailLink One · Thank You · Riyaz Malik</span>
+      <span>Slide 12 of 12</span>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const counter = document.getElementById('slideCounter');
+  let current = 0;
+
+  function goTo(index) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    slides[current].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    counter.textContent = `${current + 1} / ${slides.length}`;
+  }
+
+  document.getElementById('prevBtn').addEventListener('click', () => goTo(current - 1));
+  document.getElementById('nextBtn').addEventListener('click', () => goTo(current + 1));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') goTo(current + 1);
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') goTo(current - 1);
+  });
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          const idx = slides.indexOf(entry.target);
+          if (idx >= 0) {
+            current = idx;
+            counter.textContent = `${current + 1} / ${slides.length}`;
+          }
+        }
+      }
+    },
+    { threshold: 0.55 }
+  );
+  slides.forEach((s) => observer.observe(s));
+</script>
+
+</body>
+</html>

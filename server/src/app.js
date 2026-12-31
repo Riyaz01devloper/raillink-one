@@ -5,6 +5,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const cookieParser = require('cookie-parser');
 const mongoose = require('mongoose');
 
 const { connectDB, disconnectDB } = require('./config/db');
@@ -39,10 +40,14 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-simulate-adapter-failure'],
+    allowedHeaders:
+      process.env.NODE_ENV === 'test'
+        ? ['Content-Type', 'Authorization', 'x-simulate-adapter-failure']
+        : ['Content-Type', 'Authorization'],
   })
 );
 
+app.use(cookieParser());
 app.use(express.json({ limit: '100kb' }));
 
 if (process.env.NODE_ENV !== 'test') {

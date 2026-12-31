@@ -3,7 +3,14 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, QrCode, Building2, ReceiptText } from 'lucide-react';
+import {
+  LayoutDashboard,
+  QrCode,
+  Building2,
+  ReceiptText,
+  ClockAlert,
+  ScrollText,
+} from 'lucide-react';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -16,6 +23,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { href: '/admin/validator', label: 'QR / PIN Validator', icon: QrCode, roles: ['admin', 'partner'] },
     { href: '/admin/partners', label: 'Partners CRUD', icon: Building2, roles: ['admin'] },
     { href: '/admin/ledger', label: 'Settlement Ledger', icon: ReceiptText, roles: ['admin'] },
+    { href: '/admin/delays', label: 'Delay Console', icon: ClockAlert, roles: ['admin'] },
+    { href: '/admin/audit', label: 'Audit Logs', icon: ScrollText, roles: ['admin'] },
   ].filter((item) => user && item.roles.includes(user.role));
 
   return (

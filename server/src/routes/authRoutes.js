@@ -3,6 +3,11 @@ const { z } = require('zod');
 const authController = require('../controllers/authController');
 const authMiddleware = require('../middlewares/authMiddleware');
 const validate = require('../middlewares/validate');
+const {
+  loginLimiter,
+  registerLimiter,
+  refreshLimiter,
+} = require('../middlewares/rateLimiters');
 
 const router = express.Router();
 
@@ -24,8 +29,10 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Please enter your password.'),
 });
 
-router.post('/register', validate(registerSchema), authController.register);
-router.post('/login', validate(loginSchema), authController.login);
+router.post('/register', registerLimiter, validate(registerSchema), authController.register);
+router.post('/login', loginLimiter, validate(loginSchema), authController.login);
+router.post('/refresh', refreshLimiter, authController.refreshSession);
+router.post('/logout', authController.logout);
 router.get('/me', authMiddleware, authController.me);
 
 module.exports = router;
